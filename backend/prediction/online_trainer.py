@@ -121,7 +121,8 @@ class DynamicLSTMOnlineTrainer:
         # Feature Set
         features = [
             'RSI', 'MACD', 'Return', 'MA_20_ratio', 
-            'Close_Open', 'High_Low', 'Volume_ratio', 'Volatility'
+            'Close_Open', 'High_Low', 'Volume_ratio', 'Volatility',
+            'Sentiment'
         ]
         
         df.dropna(subset=features, inplace=True)

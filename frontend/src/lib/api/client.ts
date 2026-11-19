@@ -1,10 +1,7 @@
 import {
-  StockDataResponse,
-  ForecastResponse,
-  RiskResponse,
+  StockDataPoint,
   ChatRequest,
   ChatResponse,
-  PortfolioResponse,
 } from './types';
 
 const RAW_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/api\/?$/, '').replace(/\/$/, '');
@@ -39,28 +36,29 @@ async function fetchAPI<T>(endpoint: string, options: RequestInit = {}): Promise
 
 // --- API Service Methods ---
 
-export async function fetchStockData(symbol: string): Promise<StockDataResponse> {
-  return fetchAPI<StockDataResponse>(`/stock/${symbol}`);
+export async function fetchStockData(symbol: string, period: string = "6mo"): Promise<StockDataPoint[]> {
+  return fetchAPI<StockDataPoint[]>(`/stock-data?ticker=${encodeURIComponent(symbol)}&period=${period}`);
 }
 
-export async function fetchForecast(symbol: string): Promise<ForecastResponse> {
-  return fetchAPI<ForecastResponse>('/forecast', {
-    method: 'POST',
-    body: JSON.stringify({ symbol }),
-  });
+export async function fetchForecast(symbol: string, horizon: string = "1d"): Promise<any> {
+  return fetchAPI<any>(`/forecast?ticker=${encodeURIComponent(symbol)}&horizon=${horizon}`);
 }
 
-export async function fetchRiskMetrics(symbol: string): Promise<RiskResponse> {
-  return fetchAPI<RiskResponse>(`/risk/${symbol}`);
+export async function fetchRiskMetrics(symbol: string, period: string = "6mo"): Promise<any> {
+  return fetchAPI<any>(`/risk?ticker=${encodeURIComponent(symbol)}&period=${period}`);
 }
 
-export async function sendChatMessage(request: ChatRequest): Promise<ChatResponse> {
-  return fetchAPI<ChatResponse>('/chat', {
+export async function sendChatMessage(request: ChatRequest, ticker: string = "RELIANCE.NS"): Promise<ChatResponse> {
+  return fetchAPI<ChatResponse>(`/chat?ticker=${encodeURIComponent(ticker)}`, {
     method: 'POST',
     body: JSON.stringify(request),
   });
 }
 
-export async function fetchPortfolioRecommendations(): Promise<PortfolioResponse> {
-  return fetchAPI<PortfolioResponse>('/portfolio');
+export async function fetchLiveNews(symbol: string): Promise<any> {
+  return fetchAPI<any>(`/live-news?ticker=${encodeURIComponent(symbol)}`);
+}
+
+export async function fetchBenchmarks(): Promise<any> {
+  return fetchAPI<any>('/benchmark');
 }

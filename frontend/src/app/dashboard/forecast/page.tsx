@@ -115,46 +115,81 @@ export default function ForecastPage() {
                     PREDICTED: {result.direction}
                   </div>
                   
-                  {horizon !== "1d" ? (
+                  {result.target_price && result.current_price ? (
                     <>
-                      <div className="text-secondary text-sm">Target: <b className="text-foreground">{result.target_time}</b> (+{result.horizon_mins}m)</div>
+                      <div className="text-secondary text-sm">
+                        Target: <b className="text-foreground">{result.target_time || result.forecast_target}</b> {horizon !== "1d" ? `(+${result.horizon_mins}m)` : '(Next Session Target)'}
+                      </div>
                       <div className={`text-xl font-bold mt-2 font-mono ${result.direction === "UP" ? "text-emerald-400" : "text-rose-400"}`}>
                         ₹{result.target_price?.toFixed(2)} ({(result.move_pct * 100).toFixed(2)}%)
+                      </div>
+                      <div className="text-xs text-secondary mt-1 font-mono">
+                        Current: ₹{result.current_price?.toFixed(2)}
                       </div>
                     </>
                   ) : (
                     <div className="text-secondary text-sm">
                       {result.direction === "UP" ? "Bullish momentum expected" : "Bearish movement expected"} for <b className="text-foreground">{result.forecast_target || "next trading session"}</b>
                     </div>
-
                   )}
                 </div>
               </div>
 
               {/* Confidence Card */}
-              <div className="glass-card p-6 flex flex-col justify-center">
-                <h3 className="text-primary font-semibold mb-4 flex items-center gap-2">
-                  <Target className="w-4 h-4" /> Confidence
-                </h3>
-                <div className="flex justify-between items-end mb-2">
-                  <span className="text-sm text-secondary">Probability</span>
-                  <div className="text-right">
-                    <span className="text-xl font-bold font-mono">{result.score.toFixed(4)}</span>
-                    <span className="text-xs ml-2 text-primary font-bold">{(result.score - 0.5) > 0 ? '+' : ''}{((result.score - 0.5) * 100).toFixed(2)}%</span>
+              {(() => {
+                const isBullish = result.direction === "UP";
+                const confidencePct = isBullish ? (result.score * 100) : ((1 - result.score) * 100);
+                const convictionMargin = Math.abs((result.score - 0.5) * 100);
+
+                return (
+                  <div className="glass-card p-6 flex flex-col justify-center">
+                    <div className="flex justify-between items-center mb-4">
+                      <h3 className="text-primary font-semibold flex items-center gap-2">
+                        <Target className="w-4 h-4" /> Confidence
+                      </h3>
+                      <span className={`text-xs px-2.5 py-1 rounded-full font-semibold border ${
+                        isBullish 
+                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' 
+                          : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                      }`}>
+                        +{convictionMargin.toFixed(2)}% {isBullish ? 'Bullish' : 'Bearish'} Conviction
+                      </span>
+                    </div>
+
+                    <div className="flex justify-between items-end mb-2">
+                      <div>
+                        <span className="text-sm text-secondary block">Directional Certainty</span>
+                        <span className="text-xs text-secondary/70 font-mono">P(UP) = {result.score.toFixed(4)}</span>
+                      </div>
+                      <div className="text-right">
+                        <span className={`text-2xl font-black font-mono ${isBullish ? 'text-emerald-400' : 'text-rose-400'}`}>
+                          {confidencePct.toFixed(2)}%
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="h-2.5 w-full bg-surface-raised rounded-full overflow-hidden">
+                      <div 
+                        className={`h-full transition-all duration-1000 ${
+                          isBullish 
+                            ? 'bg-gradient-to-r from-teal-500 to-emerald-400' 
+                            : 'bg-gradient-to-r from-amber-500 to-rose-500'
+                        }`}
+                        style={{ width: `${Math.max(5, Math.min(100, confidencePct))}%` }}
+                      />
+                    </div>
+
+                    <div className="text-xs text-secondary mt-3 flex justify-between items-center">
+                      <span>Threshold: 0.50 · Binary Focal Loss (γ=2.0)</span>
+                      {horizon !== "1d" && result.current_price && result.target_price && (
+                        <span className="font-mono text-foreground font-medium">
+                          ₹{result.current_price.toFixed(2)} → ₹{result.target_price.toFixed(2)}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
-                <div className="h-2 w-full bg-surface-raised rounded-full overflow-hidden">
-                  <div 
-                    className="h-full bg-gradient-to-r from-primary to-amber-400 transition-all duration-1000"
-                    style={{ width: `${Math.max(0, Math.min(100, result.score * 100))}%` }}
-                  />
-                </div>
-                <div className="text-xs text-secondary mt-3">
-                  {horizon !== "1d" 
-                    ? `₹${result.current_price?.toFixed(2)} → ₹${result.target_price?.toFixed(2)}`
-                    : "Threshold: 0.50 · Binary Crossentropy"}
-                </div>
-              </div>
+                );
+              })()}
             </div>
 
             {/* Feature Matrix */}

@@ -121,11 +121,13 @@ export default function RiskPage() {
               <tbody>
                 {portfolio.map((p: any, i: number) => (
                   <tr key={i} className="border-b border-border hover:bg-surface-raised/50">
-                    <td className="px-4 py-3 font-semibold">{p.Ticker}</td>
-                    <td className="px-4 py-3 text-right font-mono">{p['Pred Prob']?.toFixed(4)}</td>
-                    <td className="px-4 py-3 text-right font-mono">{p.Volatility?.toFixed(4)}</td>
-                    <td className={`px-4 py-3 text-right font-semibold ${p.Signal === "Buy" ? "text-emerald-400" : "text-rose-400"}`}>{p.Signal}</td>
-                    <td className="px-4 py-3 text-right font-mono text-primary font-bold">{p['Weight Allocation']}</td>
+                    <td className="px-4 py-3 font-semibold">{p.Ticker || p['Stock Ticker']}</td>
+                    <td className="px-4 py-3 text-right font-mono">{typeof p['Pred Prob'] === 'number' ? p['Pred Prob'].toFixed(4) : (p['Pred Prob'] || p.Confidence)}</td>
+                    <td className="px-4 py-3 text-right font-mono">{typeof p.Volatility === 'number' ? p.Volatility.toFixed(4) : (p.Volatility || '---')}</td>
+                    <td className={`px-4 py-3 text-right font-semibold ${
+                      String(p.Signal).toLowerCase().includes("buy") ? "text-emerald-400" : (String(p.Signal).toLowerCase().includes("sell") ? "text-rose-400" : "text-amber-400")
+                    }`}>{p.Signal}</td>
+                    <td className="px-4 py-3 text-right font-mono text-primary font-bold">{p['Weight Allocation'] || p.Recommendation}</td>
                   </tr>
                 ))}
               </tbody>

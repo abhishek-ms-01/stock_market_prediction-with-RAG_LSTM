@@ -6,6 +6,7 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 from datetime import datetime
+import time as time_mod
 import json
 import os
 
@@ -125,18 +126,53 @@ def calculate_macd(series, fast=12, slow=26):
 def calculate_sma(series, window=20):
     return series.rolling(window=window).mean()
 
+# In-memory price cache to prevent yfinance rate limits: (symbol, timeframe, interval) -> (timestamp, DataFrame)
+_PRICE_CACHE = {}
+_PRICE_CACHE_TTL = 120
+
 def fetch_stock_data_raw(symbol: str, timeframe: str, interval: str = "1d"):
-    df_raw = yf.download(symbol, period=timeframe, interval=interval)
-    if df_raw.empty:
-        return pd.DataFrame()
-    if isinstance(df_raw.columns, pd.MultiIndex):
-        df_raw.columns = [c[0] for c in df_raw.columns]
-    df_raw.reset_index(inplace=True)
-    if 'Datetime' in df_raw.columns:
-        df_raw.rename(columns={'Datetime': 'Date'}, inplace=True)
-    if 'index' in df_raw.columns:
-        df_raw.rename(columns={'index': 'Date'}, inplace=True)
-    return df_raw
+    cache_key = (symbol, timeframe, interval)
+    now = time_mod.time()
+    if cache_key in _PRICE_CACHE:
+        ts, cached_df = _PRICE_CACHE[cache_key]
+        if (now - ts) < _PRICE_CACHE_TTL and not cached_df.empty:
+            return cached_df.copy()
+
+    try:
+        df_raw = yf.download(symbol, period=timeframe, interval=interval, progress=False)
+        if not df_raw.empty:
+            if isinstance(df_raw.columns, pd.MultiIndex):
+                df_raw.columns = [c[0] for c in df_raw.columns]
+            df_raw.reset_index(inplace=True)
+            if 'Datetime' in df_raw.columns:
+                df_raw.rename(columns={'Datetime': 'Date'}, inplace=True)
+            if 'index' in df_raw.columns:
+                df_raw.rename(columns={'index': 'Date'}, inplace=True)
+            _PRICE_CACHE[cache_key] = (now, df_raw.copy())
+            return df_raw
+    except Exception as e:
+        print(f"[Price Fetcher Warning] yfinance download failed for {symbol}: {e}")
+
+    # Fallback to stale cache if available
+    if cache_key in _PRICE_CACHE and not _PRICE_CACHE[cache_key][1].empty:
+        return _PRICE_CACHE[cache_key][1].copy()
+
+    # Fallback to local stock_data.csv if available
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    local_csv = os.path.join(base_dir, "data", "stock_data.csv")
+    if os.path.exists(local_csv):
+        try:
+            ldf = pd.read_csv(local_csv)
+            if not ldf.empty and 'Close' in ldf.columns:
+                if 'Date' not in ldf.columns:
+                    ldf['Date'] = pd.date_range(end=datetime.now(), periods=len(ldf), freq='D')
+                else:
+                    ldf['Date'] = pd.to_datetime(ldf['Date'])
+                return ldf
+        except Exception:
+            pass
+
+    return pd.DataFrame()
 
 def process_stock_data(ticker: str, period: str):
     df_data = fetch_stock_data_raw(ticker, period)
@@ -189,18 +225,47 @@ def get_stock_data(ticker: str = "RELIANCE.NS", period: str = "6mo"):
 @app.get("/api/quote/realtime")
 def get_realtime_quote(symbol: str = "RELIANCE.NS"):
     """
-    Fetches 0-delay real-time price quotes.
-    Uses Upstox API v2 for Indian NSE/BSE equities, and Finnhub API for US/Global equities.
+    Fetches real-time price quotes.
+    Tries Upstox API v2 for Indian / NSE stocks -> Finnhub for US stocks -> yfinance fast_info fallback.
     """
     # 1. Try Upstox API v2 for Indian / NSE stocks
-    quote = upstox_fetcher.fetch_upstox_quote(symbol)
-    if quote:
-        return quote
+    try:
+        quote = upstox_fetcher.fetch_upstox_quote(symbol)
+        if quote:
+            return quote
+    except Exception:
+        pass
 
     # 2. Fallback to Finnhub for US/Global symbols
-    quote = live_fetcher.fetch_finnhub_quote(symbol)
-    if quote:
-        return quote
+    try:
+        quote = live_fetcher.fetch_finnhub_quote(symbol)
+        if quote:
+            return quote
+    except Exception:
+        pass
+
+    # 3. Resilient Fallback to yfinance fast_info
+    try:
+        ticker_obj = yf.Ticker(symbol)
+        fast = getattr(ticker_obj, 'fast_info', None)
+        if fast:
+            last_price = float(fast.last_price or fast.previous_close or 0.0)
+            prev_close = float(fast.previous_close or last_price)
+            change = last_price - prev_close
+            change_pct = (change / prev_close) * 100 if prev_close else 0.0
+            return {
+                "provider": "yfinance (Realtime Stream)",
+                "symbol": symbol,
+                "last_price": round(last_price, 2),
+                "change": round(change, 2),
+                "change_percent": round(change_pct, 2),
+                "open": round(float(fast.open or last_price), 2),
+                "high": round(float(fast.day_high or last_price), 2),
+                "low": round(float(fast.day_low or last_price), 2),
+                "volume": int(fast.last_volume or 0)
+            }
+    except Exception as yf_err:
+        print(f"[Quote Fallback Warning] yfinance quote failed: {yf_err}")
 
     raise HTTPException(status_code=404, detail=f"Real-time quote unavailable for symbol {symbol}")
 
@@ -218,6 +283,16 @@ def get_chatbot_instance():
 @app.post("/api/chat")
 def chat(req: ChatRequest, ticker: str = "RELIANCE.NS"):
     bot = get_chatbot_instance()
+    
+    # Pre-fetch & dynamically index live news for requested ticker so RAG stays fresh
+    try:
+        ticker_name = [k for k, v in stocks.items() if v == ticker]
+        tname = ticker_name[0] if ticker_name else ticker
+        df_live = live_fetcher.get_live_news_for_ticker(tname, ticker)
+        if not df_live.empty and hasattr(bot, 'rag_engine') and bot.rag_engine:
+            bot.rag_engine.add_live_news_articles(df_live)
+    except Exception as e:
+        print(f"[Chatbot Warning] Dynamic live news indexing skipped: {e}")
         
     try:
         df = process_stock_data(ticker, "6mo")
@@ -248,7 +323,7 @@ def chat(req: ChatRequest, ticker: str = "RELIANCE.NS"):
 import tensorflow as tf
 from sklearn.preprocessing import MinMaxScaler
 from tensorflow.keras.models import load_model
-from datetime import timezone, timedelta, time
+from datetime import timezone, timedelta, time as dt_time
 import pytz
 
 model_instance = None
@@ -265,13 +340,13 @@ def check_market_session_status(ticker: str, df: pd.DataFrame = None):
     if ticker.endswith(".NS") or ticker.endswith(".BO"):
         # Indian Stock Market (NSE/BSE) - 09:15 to 15:30 IST
         tz = pytz.timezone("Asia/Kolkata")
-        open_time = time(9, 15)
-        close_time = time(15, 30)
+        open_time = dt_time(9, 15)
+        close_time = dt_time(15, 30)
     else:
         # US Stock Market (NYSE/NASDAQ) - 09:30 to 16:00 EST
         tz = pytz.timezone("America/New_York")
-        open_time = time(9, 30)
-        close_time = time(16, 0)
+        open_time = dt_time(9, 30)
+        close_time = dt_time(16, 0)
         
     now_local = now_utc.astimezone(tz)
     weekday = now_local.weekday()  # 0=Mon, 4=Fri, 5=Sat, 6=Sun
@@ -399,7 +474,21 @@ def get_forecast(ticker: str = "RELIANCE.NS", horizon: str = "1d", force_retrain
             df_intra['Volume_ratio'] = vi / vi.rolling(10).mean() - 1
             df_intra['Volatility'] = df_intra['Return'].rolling(10).std()
             df_intra['Momentum_Factor'] = df_intra['Return'].apply(lambda x: 1.0 if x > 0 else 0.0)
-            for col in ['Sentiment', 'Event', 'RAG_Sentiment', 'RAG_Relevance', 'RAG_Event_Importance', 'RAG_Market_Impact', 'RAG_Risk_Score', 'RAG_Confidence']:
+            # Real-time composite sentiment integration for intraday RAG
+            try:
+                ticker_name = [k for k, v in stocks.items() if v == ticker]
+                tname = ticker_name[0] if ticker_name else ticker
+                from data_ingestion.live_news_fetcher import compute_weighted_composite_sentiment
+                df_live = live_fetcher.get_live_news_for_ticker(tname, ticker)
+                live_sent = compute_weighted_composite_sentiment(df_live) if not df_live.empty else 0.0
+                scaled_sent = (live_sent + 1.0) / 2.0
+            except Exception:
+                scaled_sent = 0.5
+
+            df_intra['Sentiment'] = scaled_sent
+            df_intra['RAG_Sentiment'] = scaled_sent
+            df_intra['Event'] = 1.0 if abs(scaled_sent - 0.5) > 0.15 else 0.0
+            for col in ['RAG_Relevance', 'RAG_Event_Importance', 'RAG_Market_Impact', 'RAG_Risk_Score', 'RAG_Confidence']:
                 if col not in df_intra.columns:
                     df_intra[col] = 0.5
             df_intra.dropna(inplace=True)
@@ -497,7 +586,10 @@ def get_forecast(ticker: str = "RELIANCE.NS", horizon: str = "1d", force_retrain
                 raise HTTPException(status_code=400, detail="Insufficient data for 5-day lookback.")
                 
             session_info = check_market_session_status(ticker, df)
-            model_feat = meta_info.get('features', ['RSI', 'MACD', 'Return', 'MA_20_ratio', 'Close_Open', 'High_Low', 'Volume_ratio', 'Volatility'])
+            if 'Sentiment' not in df.columns:
+                df['Sentiment'] = meta_info.get('live_sentiment_score', 0.0)
+
+            model_feat = meta_info.get('features', ['RSI', 'MACD', 'Return', 'MA_20_ratio', 'Close_Open', 'High_Low', 'Volume_ratio', 'Volatility', 'Sentiment'])
             available_feat = [f for f in model_feat if f in df.columns]
             Xs = scaler_obj.transform(df[available_feat])
             seq = np.expand_dims(Xs[-5:], axis=0).astype(np.float32)
@@ -510,9 +602,21 @@ def get_forecast(ticker: str = "RELIANCE.NS", horizon: str = "1d", force_retrain
             fdf = pd.DataFrame(df[available_feat].tail(5))
             fdf.index = [f"Day -{4-i}" for i in range(5)]
             
+            current_price = float(df['Close'].iloc[-1])
+            vol_avg = df['Volatility'].mean() if 'Volatility' in df.columns else 0.015
+            if np.isnan(vol_avg) or vol_avg <= 0:
+                vol_avg = 0.015
+            move_pct = (score - 0.5) * 2.0 * vol_avg
+            target_price = current_price * (1.0 + move_pct)
+
             return {
                 "score": score,
                 "direction": direction,
+                "current_price": current_price,
+                "target_price": target_price,
+                "move_pct": move_pct,
+                "target_time": session_info["forecast_target"],
+                "horizon_mins": 1440,
                 "forecast_target": session_info["forecast_target"],
                 "next_session_date": session_info["next_session_date"],
                 "market_status": session_info["market_status"],
@@ -597,19 +701,36 @@ def get_indicators(ticker: str, period: str = "6mo"):
     }
 
 @app.get("/api/risk")
-def get_risk(ticker: str, period: str = "6mo", pp: float = 0.5):
+def get_risk(ticker: str, period: str = "6mo", pp: Optional[float] = None):
     df = process_stock_data(ticker, period)
     df.set_index('Date', inplace=True)
     
-    # 1. calculate_stock_risk_metrics
     ret_arr = df['Return'].dropna().values
+
+    # If caller didn't specify prediction probability, infer dynamic conviction from online model
+    if pp is None or pp == 0.5:
+        try:
+            trained_model, scaler_obj, meta_info = online_trainer.train_up_to_date_model(ticker, period=period, force_retrain=False)
+            model_feat = meta_info.get('features', ['RSI', 'MACD', 'Return', 'MA_20_ratio', 'Close_Open', 'High_Low', 'Volume_ratio', 'Volatility', 'Sentiment'])
+            if 'Sentiment' not in df.columns:
+                df['Sentiment'] = meta_info.get('live_sentiment_score', 0.0)
+            available_feat = [f for f in model_feat if f in df.columns]
+            Xs = scaler_obj.transform(df[available_feat])
+            seq = np.expand_dims(Xs[-5:], axis=0).astype(np.float32)
+            with tf.device('/CPU:0'):
+                pp = float(trained_model(seq, training=False).numpy()[0][0])
+        except Exception as infer_err:
+            print(f"[Risk Warning] Could not infer prediction prob: {infer_err}")
+            pp = 0.52
+    
+    # 1. calculate_stock_risk_metrics (includes VaR 95% and Sharpe Ratio)
     risk_metrics = calculate_stock_risk_metrics(ret_arr, pp)
     
-    # 2. MarketRegimeDetector
+    # 2. MarketRegimeDetector (semantic centroid aligned)
     detector = MarketRegimeDetector()
     regime = detector.detect_regime(df['Close'].dropna())
     
-    # 3. PortfolioRecommendationEngine
+    # 3. PortfolioRecommendationEngine (dynamic BUY/HOLD/SELL ranking)
     engine = PortfolioRecommendationEngine()
     forecasts = [{"ticker": ticker, "prob": pp, "returns": ret_arr[-20:] if len(ret_arr) >= 20 else ret_arr}]
     pdf = engine.rank_portfolio(forecasts)

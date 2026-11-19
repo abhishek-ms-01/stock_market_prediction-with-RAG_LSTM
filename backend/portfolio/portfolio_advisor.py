@@ -16,26 +16,37 @@ class PortfolioRecommendationEngine:
         results = []
         for item in stock_forecasts:
             ticker = item.get("ticker", "N/A")
-            prob = item.get("prob", 0.50)
+            prob = float(item.get("prob", 0.50))
             returns = item.get("returns", None)
 
             risk_metrics = calculate_stock_risk_metrics(returns, prob)
             exp_ret = risk_metrics["expected_return_pct"]
+            vol_score = risk_metrics["volatility_score"]
             risk_lvl = risk_metrics["risk_level"]
 
             # Decision Logic
-            if prob >= 0.65 and exp_ret > 0.5:
+            if prob >= 0.60 and exp_ret > 0.4:
                 recommendation = "BUY 🟢"
-            elif prob <= 0.35 or exp_ret < -0.5:
+                signal = "Buy"
+                weight = min(0.35, max(0.10, prob * 0.35))
+            elif prob <= 0.40 or exp_ret < -0.4:
                 recommendation = "SELL 🔴"
+                signal = "Sell"
+                weight = 0.0
             else:
                 recommendation = "HOLD 🟡"
+                signal = "Hold"
+                weight = 0.10
 
             results.append({
+                "Ticker": ticker,
                 "Stock Ticker": ticker,
-                "Signal": "UP 📈" if prob > 0.5 else "DOWN 📉",
+                "Pred Prob": round(prob, 4),
+                "Volatility": round(vol_score, 4),
+                "Signal": signal,
                 "Confidence": f"{max(prob, 1.0 - prob):.2%}",
                 "Expected Return (%)": f"{exp_ret:+.2f}%",
+                "Weight Allocation": f"{round(weight * 100, 1)}%",
                 "Risk Rating": risk_lvl,
                 "Recommendation": recommendation
             })
