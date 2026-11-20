@@ -1,7 +1,6 @@
 "use client";
 
-import { Activity, LayoutDashboard, SlidersHorizontal, TrendingUp } from "lucide-react";
-import { MetricCard } from "@/components/dashboard/MetricCard";
+import { Activity, Newspaper, ExternalLink, TrendingUp, TrendingDown, Clock, ShieldCheck } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
@@ -14,8 +13,8 @@ const DynamicYAxis = dynamic(() => import("recharts").then(mod => mod.YAxis), { 
 const DynamicCartesianGrid = dynamic(() => import("recharts").then(mod => mod.CartesianGrid), { ssr: false });
 const DynamicTooltip = dynamic(() => import("recharts").then(mod => mod.Tooltip), { ssr: false });
 
-export default function IndicatorsPage() {
-  const { ticker, period } = useAppStore();
+export default function NewsAndIndicatorsPage() {
+  const { ticker, period, stockName } = useAppStore();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +25,7 @@ export default function IndicatorsPage() {
       setLoading(true);
       try {
         const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/indicators?ticker=${ticker}&period=${period}`);
-        if (!res.ok) throw new Error("Failed to fetch indicators");
+        if (!res.ok) throw new Error("Failed to fetch indicators & news data");
         const json = await res.json();
         if (mounted) {
           setData(json);
@@ -43,37 +42,130 @@ export default function IndicatorsPage() {
   }, [ticker, period]);
 
   if (loading) {
-    return <div className="flex items-center justify-center h-96"><div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin"></div></div>;
+    return (
+      <div className="flex items-center justify-center h-96">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+          <span className="text-xs text-secondary font-mono tracking-wider">RETRIEVING LIVE CATALYSTS...</span>
+        </div>
+      </div>
+    );
   }
   
   if (error || !data) {
-    return <div className="flex items-center justify-center h-96 text-rose-400">Error: {error}</div>;
+    return (
+      <div className="flex items-center justify-center h-96 text-rose-400 font-mono text-sm">
+        Error: {error || "No data received"}
+      </div>
+    );
   }
 
   const { indicators, news, chart_data } = data;
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-          <Activity className="w-6 h-6 text-primary" /> Technical Indicators
-        </h1>
-        <p className="text-secondary text-sm">Momentum, Volatility & Sentiment</p>
+    <div className="space-y-6 animate-in fade-in duration-300 pb-12">
+      {/* Page Header */}
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-xl md:text-2xl font-bold text-foreground flex items-center gap-2">
+            <Newspaper className="w-5 h-5 text-primary" /> News Catalysts & Technical Signals
+          </h1>
+          <p className="text-secondary text-xs mt-0.5 font-mono">
+            Semantic event retrieval & momentum oscilators for {stockName || ticker}
+          </p>
+        </div>
       </div>
 
+      {/* Breaking News Feed Section */}
+      <div className="glass-card p-5">
+        <div className="flex justify-between items-center mb-4 border-b border-border/80 pb-3">
+          <div className="flex items-center gap-2">
+            <Activity className="w-4 h-4 text-primary" />
+            <h2 className="text-sm font-semibold tracking-wide uppercase text-foreground">
+              Semantic News Feed & Event Catalysts
+            </h2>
+          </div>
+          <span className="text-xs font-mono text-secondary">
+            {news?.length || 0} Retrieved Articles
+          </span>
+        </div>
+
+        {news && news.length > 0 ? (
+          <div className="space-y-3">
+            {news.map((item: any, i: number) => {
+              const sentimentVal = typeof item.sentiment === 'number' ? item.sentiment : 0.0;
+              const isPositive = sentimentVal > 0.05;
+              const isNegative = sentimentVal < -0.05;
+
+              return (
+                <div 
+                  key={i} 
+                  className="p-3.5 rounded-xl bg-surface-raised/40 hover:bg-surface-raised/80 border border-border/60 transition-colors flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3"
+                >
+                  <div className="space-y-1 max-w-3xl">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
+                        isPositive ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" :
+                        isNegative ? "bg-rose-500/10 text-rose-400 border border-rose-500/20" :
+                        "bg-surface border border-border text-secondary"
+                      }`}>
+                        {isPositive ? "POSITIVE" : isNegative ? "NEGATIVE" : "NEUTRAL"} ({sentimentVal.toFixed(2)})
+                      </span>
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
+                        {item.event || "General Event"}
+                      </span>
+                      {item.source && (
+                        <span className="text-[11px] text-secondary font-mono">
+                          via {item.source}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="text-sm font-medium text-foreground hover:text-primary transition-colors">
+                      {item.title}
+                    </h3>
+                  </div>
+
+                  {item.url && (
+                    <a 
+                      href={item.url} 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="shrink-0 p-1.5 rounded-lg bg-surface border border-border hover:border-primary text-secondary hover:text-primary transition-colors"
+                      title="Open article"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="p-8 text-center text-xs text-secondary font-mono">
+            No breaking catalysts retrieved for this ticker session.
+          </div>
+        )}
+      </div>
+
+      {/* Momentum Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* RSI Chart */}
-        <div className="glass-card p-6">
-          <h3 className="text-lg font-semibold mb-4 text-primary">RSI (14)</h3>
-          <div className="h-64">
+        <div className="glass-card p-5">
+          <div className="flex justify-between items-center mb-4">
+            <h3 className="text-sm font-semibold tracking-wide uppercase text-foreground">
+              Relative Strength Index (RSI 14)
+            </h3>
+            <span className="text-xs font-mono text-secondary">Thresholds: 70 / 30</span>
+          </div>
+          <div className="h-56">
             <DynamicResponsiveContainer width="100%" height="100%">
               <DynamicLineChart data={chart_data}>
-                <DynamicCartesianGrid strokeDasharray="3 3" stroke="#202D45" vertical={false} />
-                <DynamicXAxis dataKey="Date" stroke="#8B9DC3" tick={{fill: '#8B9DC3'}} />
-                <DynamicYAxis domain={[0, 100]} stroke="#8B9DC3" tick={{fill: '#8B9DC3'}} />
-                <DynamicTooltip contentStyle={{ backgroundColor: 'rgba(10, 14, 23, 0.9)', borderColor: '#202D45' }} />
-                <DynamicLine type="step" dataKey={() => 70} stroke="#FF1744" strokeWidth={1} dot={false} strokeDasharray="5 5" />
-                <DynamicLine type="step" dataKey={() => 30} stroke="#00E676" strokeWidth={1} dot={false} strokeDasharray="5 5" />
+                <DynamicCartesianGrid strokeDasharray="3 3" stroke="rgba(32, 45, 69, 0.3)" vertical={false} />
+                <DynamicXAxis dataKey="Date" stroke="#8B9DC3" tick={{fill: '#8B9DC3', fontSize: 10}} />
+                <DynamicYAxis domain={[0, 100]} stroke="#8B9DC3" tick={{fill: '#8B9DC3', fontSize: 10}} />
+                <DynamicTooltip contentStyle={{ backgroundColor: 'rgba(16, 22, 37, 0.95)', borderColor: '#202D45', borderRadius: 8 }} />
+                <DynamicLine type="step" dataKey={() => 70} stroke="#f43f5e" strokeWidth={1} dot={false} strokeDasharray="4 4" />
+                <DynamicLine type="step" dataKey={() => 30} stroke="#10b981" strokeWidth={1} dot={false} strokeDasharray="4 4" />
                 <DynamicLine type="monotone" dataKey="RSI" stroke="#00F2FE" strokeWidth={2} dot={false} />
               </DynamicLineChart>
             </DynamicResponsiveContainer>
@@ -81,84 +173,24 @@ export default function IndicatorsPage() {
         </div>
 
         {/* MACD Chart */}
-        <div className="glass-card p-6">
-          <h3 className="text-lg font-semibold mb-4 text-primary">MACD</h3>
-          <div className="h-64">
+        <div className="glass-card p-5">
+          <div className="flex justify-between items-center mb-4">
+            <h3 className="text-sm font-semibold tracking-wide uppercase text-foreground">
+              MACD Divergence
+            </h3>
+            <span className="text-xs font-mono text-secondary">Fast 12 · Slow 26</span>
+          </div>
+          <div className="h-56">
             <DynamicResponsiveContainer width="100%" height="100%">
               <DynamicLineChart data={chart_data}>
-                <DynamicCartesianGrid strokeDasharray="3 3" stroke="#202D45" vertical={false} />
-                <DynamicXAxis dataKey="Date" stroke="#8B9DC3" tick={{fill: '#8B9DC3'}} />
-                <DynamicYAxis stroke="#8B9DC3" tick={{fill: '#8B9DC3'}} />
-                <DynamicTooltip contentStyle={{ backgroundColor: 'rgba(10, 14, 23, 0.9)', borderColor: '#202D45' }} />
-                <DynamicLine type="step" dataKey={() => 0} stroke="rgba(255,255,255,0.1)" strokeWidth={1} dot={false} strokeDasharray="5 5" />
-                <DynamicLine type="monotone" dataKey="MACD" stroke="#22d3ee" strokeWidth={2} dot={false} />
+                <DynamicCartesianGrid strokeDasharray="3 3" stroke="rgba(32, 45, 69, 0.3)" vertical={false} />
+                <DynamicXAxis dataKey="Date" stroke="#8B9DC3" tick={{fill: '#8B9DC3', fontSize: 10}} />
+                <DynamicYAxis stroke="#8B9DC3" tick={{fill: '#8B9DC3', fontSize: 10}} />
+                <DynamicTooltip contentStyle={{ backgroundColor: 'rgba(16, 22, 37, 0.95)', borderColor: '#202D45', borderRadius: 8 }} />
+                <DynamicLine type="monotone" dataKey="MACD" stroke="#f59e0b" strokeWidth={2} dot={false} />
               </DynamicLineChart>
             </DynamicResponsiveContainer>
           </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Indicators Table */}
-        <div className="glass-card p-6">
-          <h3 className="text-lg font-semibold mb-4">📋 Indicator Data</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="text-xs text-secondary uppercase bg-surface-raised border-b border-border">
-                <tr>
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3 text-right">Close</th>
-                  <th className="px-4 py-3 text-right">MA 20</th>
-                  <th className="px-4 py-3 text-right">RSI</th>
-                  <th className="px-4 py-3 text-right">MACD</th>
-                </tr>
-              </thead>
-              <tbody>
-                {indicators.map((row: any, i: number) => (
-                  <tr key={i} className="border-b border-border hover:bg-surface-raised/50">
-                    <td className="px-4 py-3 font-mono">{row.Date}</td>
-                    <td className="px-4 py-3 text-right font-mono">₹{row.Close?.toFixed(2)}</td>
-                    <td className="px-4 py-3 text-right font-mono text-amber-400">₹{row.MA_20?.toFixed(2)}</td>
-                    <td className="px-4 py-3 text-right font-mono text-primary">{row.RSI?.toFixed(2)}</td>
-                    <td className={`px-4 py-3 text-right font-mono ${row.MACD > 0 ? "text-emerald-400" : "text-rose-400"}`}>{row.MACD?.toFixed(4)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* News Table */}
-        <div className="glass-card p-6">
-          <h3 className="text-lg font-semibold mb-4">📰 News Sentiment</h3>
-          {news && news.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="text-xs text-secondary uppercase bg-surface-raised border-b border-border">
-                  <tr>
-                    <th className="px-4 py-3">Event</th>
-                    <th className="px-4 py-3">Sentiment</th>
-                    <th className="px-4 py-3">Title</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {news.map((n: any, i: number) => (
-                    <tr key={i} className="border-b border-border hover:bg-surface-raised/50">
-                      <td className="px-4 py-3 font-medium whitespace-nowrap text-amber-400">{n.event}</td>
-                      <td className={`px-4 py-3 font-mono ${n.sentiment > 0 ? "text-emerald-400" : n.sentiment < 0 ? "text-rose-400" : "text-secondary"}`}>
-                        {n.sentiment?.toFixed(4)}
-                      </td>
-                      <td className="px-4 py-3 text-secondary truncate max-w-[200px]" title={n.title}>{n.title}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="p-4 bg-surface-raised border border-border text-secondary text-sm rounded-lg">
-              No news data available. Run `python process_news.py` to populate news.
-            </div>
-          )}
         </div>
       </div>
     </div>

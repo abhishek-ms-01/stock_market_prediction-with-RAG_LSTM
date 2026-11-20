@@ -3,33 +3,20 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { 
-  LayoutDashboard, 
   LineChart, 
-  Activity, 
-  ShieldAlert, 
+  Workflow, 
   MessageSquare,
   ChevronLeft,
-  ChevronDown,
-  Search,
-  BarChart3,
   Zap
 } from "lucide-react";
 import clsx from "clsx";
 import { useState, useEffect } from "react";
 import { useAppStore } from "@/store/appStore";
 
-const periodMap: Record<string, string> = {
-  "6 Months": "6mo",
-  "1 Year": "1y",
-  "2 Years": "2y"
-};
-
 export function Sidebar() {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
-  
-  const { ticker, stockName, periodLabel, stocks, setTicker, setPeriod, setStocks, mobileMenuOpen, setMobileMenuOpen } = useAppStore();
-  const [customSymbol, setCustomSymbol] = useState("");
+  const { ticker, setStocks, mobileMenuOpen, setMobileMenuOpen } = useAppStore();
 
   useEffect(() => {
     fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/stocks`)
@@ -41,43 +28,10 @@ export function Sidebar() {
   }, [setStocks]);
 
   const navItems = [
-    { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
-    { name: "Forecast", href: "/dashboard/forecast", icon: LineChart },
-    { name: "Indicators", href: "/dashboard/indicators", icon: Activity },
-    { name: "Live Pipeline", href: "/dashboard/live-pipeline", icon: Zap },
-    { name: "Experiments", href: "/dashboard/benchmark", icon: BarChart3 },
-    { name: "Risk", href: "/dashboard/risk", icon: ShieldAlert },
-    { name: "AI Chat", href: "/dashboard/ai-chat", icon: MessageSquare },
+    { name: "Terminal", href: "/dashboard", icon: LineChart },
+    { name: "How It Works", href: "/dashboard/how-it-works", icon: Workflow },
+    { name: "AI Assistant", href: "/dashboard/ai-chat", icon: MessageSquare },
   ];
-
-  const handleCustomSymbolChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    setCustomSymbol(val);
-    if (val.trim()) {
-      const cleanSym = val.trim().toUpperCase();
-      const newTicker = cleanSym.endsWith(".NS") ? cleanSym : `${cleanSym}.NS`;
-      setTicker(newTicker, cleanSym.replace(".NS", ""));
-    } else {
-      // Revert to dropdown selection if custom is cleared
-      const firstKey = Object.keys(stocks)[0];
-      if (firstKey) {
-        setTicker(stocks[firstKey], firstKey);
-      }
-    }
-  };
-
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-
-  const filteredStocks = Object.keys(stocks).filter(s => s.toLowerCase().includes(searchQuery.toLowerCase()));
-
-  const handlePeriodSelect = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const pLabel = e.target.value;
-    const pVal = periodMap[pLabel];
-    if (pVal) {
-      setPeriod(pVal, pLabel);
-    }
-  };
 
   return (
     <>
@@ -91,25 +45,35 @@ export function Sidebar() {
       
       <div className={clsx(
         "flex flex-col h-full bg-surface border-r border-border transition-all duration-300 fixed lg:relative z-50",
-        collapsed ? "w-20" : "w-72",
+        collapsed ? "w-20" : "w-64",
         mobileMenuOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
       )}>
-        {/* Logo */}
-      <Link href="/" className="h-16 flex items-center px-6 border-b border-border mb-4 shrink-0 hover:bg-surface-raised/50 transition-colors group text-decoration-none">
-        <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary to-blue-600 flex items-center justify-center shrink-0 shadow-[0_0_12px_rgba(0,242,254,0.4)] group-hover:scale-105 transition-transform">
-          <Activity className="w-5 h-5 text-white" />
-        </div>
-        {!collapsed && (
-          <span className="ml-3 font-bold text-xl whitespace-nowrap text-foreground tracking-tight flex items-center">
-            Alpha<span className="text-primary">Trade</span>
-          </span>
-        )}
-      </Link>
+        {/* Brand Header */}
+        <Link 
+          href="/" 
+          className="h-16 flex items-center px-5 border-b border-border/80 shrink-0 hover:bg-surface-raised/40 transition-colors group"
+        >
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary to-blue-600 flex items-center justify-center shrink-0 shadow-[0_0_12px_rgba(0,242,254,0.35)] group-hover:scale-105 transition-transform">
+            <Zap className="w-4 h-4 text-black fill-current" />
+          </div>
+          {!collapsed && (
+            <div className="ml-3 flex flex-col">
+              <span className="font-bold text-lg tracking-tight text-foreground flex items-center">
+                Alpha<span className="text-primary">Trade</span>
+              </span>
+              <span className="text-[10px] text-secondary font-mono tracking-wider uppercase -mt-0.5">
+                Terminal v2.0
+              </span>
+            </div>
+          )}
+        </Link>
 
-      <div className="flex-1 overflow-y-auto px-4 space-y-6 pb-6 custom-scrollbar">
-        
-        {/* Navigation */}
-        <div className="space-y-1">
+        {/* Navigation Items */}
+        <div className="flex-1 overflow-y-auto px-3 py-4 space-y-1.5 custom-scrollbar">
+          <div className="text-[10px] uppercase font-semibold text-secondary/60 tracking-wider px-3 mb-2">
+            {!collapsed && "Platform"}
+          </div>
+
           {navItems.map((item) => {
             const isActive = pathname === item.href;
             return (
@@ -117,46 +81,49 @@ export function Sidebar() {
                 key={item.name} 
                 href={item.href}
                 className={clsx(
-                  "flex items-center px-3 py-2.5 rounded-lg transition-colors group relative",
+                  "flex items-center px-3 py-2.5 rounded-lg text-sm font-medium transition-all group relative",
                   isActive 
-                    ? "bg-primary/10 text-primary" 
+                    ? "bg-primary/10 text-primary border border-primary/20 shadow-[0_0_12px_rgba(0,242,254,0.1)]" 
                     : "text-secondary hover:bg-surface-raised hover:text-foreground"
                 )}
               >
-                <item.icon className={clsx("w-5 h-5 shrink-0", isActive ? "text-primary" : "text-secondary group-hover:text-foreground")} />
-                {!collapsed && <span className="ml-3 font-medium whitespace-nowrap">{item.name}</span>}
+                <item.icon className={clsx("w-4 h-4 shrink-0 transition-colors", isActive ? "text-primary" : "text-secondary group-hover:text-foreground")} />
+                {!collapsed && <span className="ml-3 whitespace-nowrap">{item.name}</span>}
                 
                 {isActive && (
-                  <div className="absolute left-0 w-1 h-6 bg-primary rounded-r-full shadow-[0_0_8px_rgba(0,242,254,0.5)]" />
+                  <div className="absolute right-2 w-1.5 h-1.5 rounded-full bg-primary shadow-[0_0_8px_rgba(0,242,254,0.8)]" />
                 )}
               </Link>
             );
           })}
         </div>
 
-        {/* Architecture */}
+        {/* System Status Footer */}
         {!collapsed && (
-          <div className="pt-4 border-t border-border mt-4">
-            <h3 className="text-primary font-semibold text-sm tracking-wide mb-3">🧠 Architecture</h3>
-            <div className="text-xs text-secondary leading-relaxed space-y-1 font-mono">
-              <div><span className="text-primary">Ticker</span> · {ticker}</div>
-              <div><span className="text-primary">Model</span> · LSTM 64→Dense 32</div>
-              <div><span className="text-primary">Lookback</span> · 5-Day Window</div>
-              <div><span className="text-primary">Features</span> · 16 Hybrid</div>
-              <div><span className="text-primary">NLP</span> · VADER + FAISS RAG</div>
+          <div className="p-4 border-t border-border/70 m-3 rounded-xl bg-surface-raised/40">
+            <div className="flex items-center justify-between text-xs mb-1.5">
+              <span className="text-secondary font-mono">Feed</span>
+              <span className="flex items-center gap-1.5 text-emerald-400 font-medium">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                0-Delay Live
+              </span>
+            </div>
+            <div className="text-[11px] text-secondary/70 font-mono flex justify-between">
+              <span>Active</span>
+              <span className="text-foreground font-semibold">{ticker}</span>
             </div>
           </div>
         )}
-      </div>
 
-      {/* Collapse toggle (Desktop only) */}
-      <button 
-        onClick={() => setCollapsed(!collapsed)}
-        className="hidden lg:flex absolute -right-3 top-20 w-6 h-6 rounded-full bg-surface border border-border items-center justify-center text-secondary hover:text-foreground hover:bg-surface-raised transition-colors z-10"
-      >
-        <ChevronLeft className={clsx("w-4 h-4 transition-transform", collapsed && "rotate-180")} />
-      </button>
-    </div>
+        {/* Collapse Toggle */}
+        <button 
+          onClick={() => setCollapsed(!collapsed)}
+          className="hidden lg:flex absolute -right-3 top-20 w-6 h-6 rounded-full bg-surface border border-border items-center justify-center text-secondary hover:text-foreground hover:bg-surface-raised transition-colors z-10 shadow-sm"
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        >
+          <ChevronLeft className={clsx("w-3.5 h-3.5 transition-transform", collapsed && "rotate-180")} />
+        </button>
+      </div>
     </>
   );
 }
