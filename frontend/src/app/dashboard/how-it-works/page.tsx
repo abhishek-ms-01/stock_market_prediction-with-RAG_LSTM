@@ -1,412 +1,406 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { 
-  Play, 
-  RefreshCw, 
-  Database, 
-  Cpu, 
-  Layers, 
-  Target, 
-  ShieldAlert, 
-  TrendingUp, 
-  TrendingDown, 
-  Sparkles, 
-  CheckCircle2, 
+import Link from "next/link";
+import {
+  Play,
+  Pause,
+  RotateCcw,
+  Database,
+  Newspaper,
+  Layers,
+  Brain,
+  ShieldCheck,
+  Sparkles,
+  Lightbulb,
   ArrowRight,
-  Clock,
-  Zap,
-  Activity,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
   Code2,
-  Workflow
+  Workflow,
 } from "lucide-react";
-import { useAppStore } from "@/store/appStore";
 import { motion, AnimatePresence } from "framer-motion";
+import { useAppStore } from "@/store/appStore";
+import { Stage3DVisualizer } from "@/components/how-it-works/Stage3DVisualizer";
 
-interface PipelineStep {
+interface BeginnerStep {
   id: number;
-  phase: string;
+  shortTitle: string;
   title: string;
-  badge: string;
+  subtitle: string;
   icon: any;
-  duration: string;
-  description: string;
-  tensor: string;
-  formula?: string;
-  dataSnippet: Record<string, string>;
-  explanation: string;
+  plainSummary: string;
+  analogy: string;
+  inputLabel: string;
+  outputLabel: string;
+  techDetails: {
+    module: string;
+    tensorOrFormula: string;
+    notes: string;
+  };
 }
 
-const steps: PipelineStep[] = [
+const steps: BeginnerStep[] = [
   {
     id: 1,
-    phase: "Stage 1: Multi-Modal Ingestion",
-    title: "Zero-Delay Quote & Live News Aggregation",
-    badge: "Input Layer",
+    shortTitle: "Gather Clues",
+    title: "1. Gathering Live Prices & Breaking News",
+    subtitle: "Collecting everything happening right now",
     icon: Database,
-    duration: "~120ms",
-    description: "When you click Predict, the backend instantly initiates parallel asynchronous pipelines to ingest numeric price bars and unstructured text.",
-    tensor: "DataFrame: [120 Candles × 6 OHLCV] + [18 Live News Articles]",
-    dataSnippet: {
-      "Price Ingestion": "Upstox API v2 / yfinance 1-Year OHLCV Daily & 5-Min Candles",
-      "News Gathering": "Google News RSS, Yahoo Finance, Finnhub Real-Time Feeds",
-      "Deduplication": "Jaccard Title Token Cosine Similarity (threshold: 0.85)",
-      "Source Weights": "Reuters: 0.95 | Bloomberg: 0.95 | Moneycontrol: 0.88 | Blogs: 0.50"
+    plainSummary:
+      "The moment you click Predict, AlphaTrade fetches the latest stock prices and today's breaking news headlines at the same time.",
+    analogy:
+      "Think of it like checking both the live traffic map AND breaking weather alerts before starting a road trip.",
+    inputLabel: "Your Stock Choice",
+    outputLabel: "Live Prices + Fresh News",
+    techDetails: {
+      module: "Multi-Modal Ingestion (~120ms)",
+      tensorOrFormula: "120 OHLCV Candles + Real-Time RSS / Yahoo / Finnhub Feeds",
+      notes: "Deduplicates repeated news headlines using Jaccard similarity (0.85 threshold).",
     },
-    explanation: "Traditional models look only at lagging price charts. AlphaTrade bridges quantitative and qualitative data by reading live news published up to the exact minute of prediction."
   },
   {
     id: 2,
-    phase: "Stage 2: Event-Driven NLP & RAG",
-    title: "Time-Decay Sentiment & Semantic Embedding",
-    badge: "NLP & Vector DB",
-    icon: Zap,
-    duration: "~85ms",
-    description: "Unstructured news articles are scored with financial domain sentiment and subjected to an exponential time-decay half-life.",
-    tensor: "w_time = e^(-0.1 × Δt_hours) · Vector: 384-dim FAISS Index",
-    formula: "S_composite = Σ (S_i × Credibility_i × e^(-λ · Δt_i)) / Σ (Credibility_i × e^(-λ · Δt_i))",
-    dataSnippet: {
-      "Lexicon Engine": "VADER augmented with financial market terminology",
-      "Recency Decay": "λ = 0.10/hr (News older than 24h loses 90% weighting)",
-      "Corporate NER": "Classifies events into Earnings, Legal, Mergers, Product, or Macro",
-      "RAG Index": "FAISS dense similarity retrieval enforces published_date <= target_date"
+    shortTitle: "Read News Mood",
+    title: "2. Reading the Market Mood",
+    subtitle: "Separating fresh good/bad news from old rumors",
+    icon: Newspaper,
+    plainSummary:
+      "Our AI reads every headline to see if it is positive, neutral, or negative. Brand-new news gets high importance, while old news fades away.",
+    analogy:
+      "A big earnings announcement 1 hour ago matters a lot. A rumor from 2 days ago is old news, so the AI ignores it.",
+    inputLabel: "Raw News Headlines",
+    outputLabel: "Time-Weighted Mood Score",
+    techDetails: {
+      module: "VADER Financial NLP + FAISS RAG (~85ms)",
+      tensorOrFormula: "w_time = e^(-0.10 × Δt_hours) · 384-dim Vector Index",
+      notes: "Applies credibility weights (Reuters/Bloomberg 0.95) and strict date filtering.",
     },
-    explanation: "A positive earnings announcement this morning carries massive weight, while yesterday's general rumor is exponentially decayed so it cannot distort current inference."
   },
   {
     id: 3,
-    phase: "Stage 3: Feature Engineering",
-    title: "Stationary Relative Transformation & Tensor Reshaping",
-    badge: "Matrix Transformation",
+    shortTitle: "5-Day Patterns",
+    title: "3. Building a 5-Day Pattern Memory",
+    subtitle: "Turning messy numbers into clean signals",
     icon: Layers,
-    duration: "~40ms",
-    description: "Raw prices are non-stationary and drift over time. AlphaTrade transforms absolute rupee prices into 9 stationary relative oscillators.",
-    tensor: "Input Tensor Shape: [Batch_Size=1, Lookback=5 Days, Features=9]",
-    dataSnippet: {
-      "Feature 1 - RSI(14)": "Momentum oscillator normalized between 0.0 and 1.0",
-      "Feature 2 - MACD": "12-day EMA minus 26-day EMA normalized divergence",
-      "Feature 3 - Return": "Daily log percentage return (Close_t / Close_t-1 - 1)",
-      "Feature 4 - SMA Ratio": "Close price relative to 20-day SMA baseline",
-      "Feature 5 - Spread": "Intraday high-low range divided by close price",
-      "Feature 6 - Volume Ratio": "Volume surge divided by 10-day rolling mean",
-      "Feature 7 - Volatility": "10-day rolling annualized standard deviation",
-      "Feature 8 - Sentiment": "Time-decayed credibility-weighted composite sentiment",
-      "Feature 9 - Momentum": "Binary directional momentum factor flag (1.0 or 0.0)"
+    plainSummary:
+      "Instead of looking at raw rupee prices, the system compares the last 5 days of speed, trading volume, and news mood side-by-side.",
+    analogy:
+      "Rather than asking 'Is 20°C hot?', it asks 'Is today warmer or colder than the last 5 days?' That works for any stock price.",
+    inputLabel: "Prices + Mood Scores",
+    outputLabel: "5-Day Pattern Stack",
+    techDetails: {
+      module: "Stationary Feature Engineering (~40ms)",
+      tensorOrFormula: "Tensor Shape: [Batch=1, Lookback=5 Days, Features=9]",
+      notes: "Includes RSI(14), MACD, Log Return, SMA-20 Ratio, Volume Ratio, Volatility & Sentiment.",
     },
-    explanation: "By scaling relative ratios rather than raw prices with MinMaxScaler, the model is immune to stock splits, multi-year inflation drift, and different price scales."
   },
   {
     id: 4,
-    phase: "Stage 4: Deep Neural Inference",
-    title: "64-Unit LSTM Neural Network & Binary Focal Loss",
-    badge: "PyTorch / TensorFlow",
-    icon: Cpu,
-    duration: "~95ms",
-    description: "The 5-step sequence tensor is passed through a 64-unit Long Short-Term Memory network trained on-the-fly with Binary Focal Loss.",
-    tensor: "Tensor Flow: [1, 5, 9] → LSTM(64) → Dropout(0.2) → Dense(32) → Sigmoid(1)",
-    formula: "FL(p_t) = -α · (1 - p_t)^γ · log(p_t)  [where γ = 2.0, α = 0.25]",
-    dataSnippet: {
-      "Why LSTM?": "Maintains persistent cell memory states across the 5-day sequential horizon",
-      "Why Focal Loss?": "Down-weights easy trend continuation samples to prioritize inflection reversals",
-      "Sigmoid Output": "Produces raw bullish directional probability P(UP) ∈ [0.0, 1.0]",
-      "Decision Threshold": "P >= 0.50 → PREDICTED: UP 🟢  |  P < 0.50 → PREDICTED: DOWN 🔴"
+    shortTitle: "AI Brain",
+    title: "4. The AI Brain Makes Its Call",
+    subtitle: "Spotting upward or downward momentum",
+    icon: Brain,
+    plainSummary:
+      "The 5-day pattern stack enters our LSTM neural network—an AI built specifically to remember sequences—and predicts whether the price will go UP or DOWN.",
+    analogy:
+      "Like an experienced trader who watches how the past 5 days unfolded and spots when momentum is about to turn.",
+    inputLabel: "5-Day Pattern Stack",
+    outputLabel: "UP / DOWN Probability",
+    techDetails: {
+      module: "64-Unit LSTM + Binary Focal Loss (~95ms)",
+      tensorOrFormula: "[1, 5, 9] → LSTM(64) → Dropout(0.2) → Dense(32) → Sigmoid",
+      notes: "Trained with Focal Loss (γ=2.0, α=0.25) so it catches real trend reversals.",
     },
-    explanation: "Markets exhibit heavy class imbalance (long multi-week trends). Standard cross-entropy learns to blindly predict 'trend continuation'. Focal Loss penalizes easy samples, forcing the network to detect true turning points."
   },
   {
     id: 5,
-    phase: "Stage 5: Target Price & Session Engine",
-    title: "Volatility Scaling & Timezone Session Adaptation",
-    badge: "Quant Pricing",
-    icon: Target,
-    duration: "~30ms",
-    description: "Calculates the dynamic target price by scaling the neural confidence score with rolling volatility and evaluates market session hours.",
-    tensor: "Target = Current_Price × [1 + (Score - 0.5) × 2.0 × Volatility × √(Horizon/15)]",
-    formula: "ΔPrice = Current_Price · 2.0 · (P_prob - 0.5) · σ_volatility",
-    dataSnippet: {
-      "Dynamic Multiplier": "Higher conviction scores generate larger expected target moves",
-      "Volatility Normalizer": "Calibrated against 10-day rolling annualized standard deviation",
-      "Session Evaluator": "Checks Asia/Kolkata (NSE 09:15–15:30 IST) vs US NYSE (09:30–16:00 EST)",
-      "Off-Market Adaptation": "Evenings & weekends automatically transition to 'Tomorrow's Session Opening'"
+    shortTitle: "Safety & Answer",
+    title: "5. Target Price & Risk Safety Check",
+    subtitle: "Giving you a clear, protected recommendation",
+    icon: ShieldCheck,
+    plainSummary:
+      "Finally, AlphaTrade calculates a realistic target price based on how volatile the stock is, checks downside risk, and gives a clear BUY, HOLD, or SELL signal.",
+    analogy:
+      "Not just saying 'it might go up', but also telling you how far it could move and how risky the trade is.",
+    inputLabel: "AI Probability Score",
+    outputLabel: "Target Price + BUY/HOLD/SELL",
+    techDetails: {
+      module: "Quant Pricing & Risk Shield (~55ms)",
+      tensorOrFormula: "VaR_95% = 1.645 × σ_daily | Sharpe = (R_ann - 6.5%) / σ_ann",
+      notes: "Adjusts automatically for NSE/NYSE market hours and off-market sessions.",
     },
-    explanation: "Static percentage targets fail in high-volatility regimes. AlphaTrade dynamically calibrates the rupee target price to the stock's actual volatility, ensuring targets are neither absurdly wide nor unrealistically tight."
   },
-  {
-    id: 6,
-    phase: "Stage 6: Risk & Portfolio Shield",
-    title: "Value at Risk (VaR 95%), Sharpe Ratio & BUY/HOLD/SELL",
-    badge: "Risk Advisory",
-    icon: ShieldAlert,
-    duration: "~25ms",
-    description: "The final prediction is wrapped in institutional risk bounds to protect against downside risk and establish optimal portfolio weight allocation.",
-    tensor: "Output Matrix: VaR 95% + Sharpe Ratio + K-Means Regime + Recommendation",
-    formula: "VaR_95% = 1.645 × σ_daily  |  Sharpe = (R_annualized - R_f) / σ_annualized",
-    dataSnippet: {
-      "VaR (95%)": "Maximum expected 1-day percentage loss at 95% statistical confidence",
-      "Sharpe Ratio": "Annualized risk-adjusted excess return over RBI 6.5% risk-free rate",
-      "K-Means Regime": "5-cluster centroid clustering (Bull, Bear, Sideways, High Vol, Low Vol)",
-      "Final Decision": "BUY 🟢 (P>=0.60 & Ret>0.4%) | SELL 🔴 (P<=0.40) | HOLD 🟡 (Balanced)"
-    },
-    explanation: "A high prediction probability is worthless without risk management. AlphaTrade pairs the directional signal with quantitative Value at Risk and Sharpe ratios so traders know both the upside potential and max drawdown risk."
-  }
 ];
 
 export default function HowItWorksPage() {
   const { ticker, stockName } = useAppStore();
   const [activeStep, setActiveStep] = useState<number>(1);
-  const [isSimulating, setIsSimulating] = useState(false);
-  const [simProgress, setSimProgress] = useState(0);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [showTech, setShowTech] = useState<boolean>(false);
 
-  // Live Simulation Runner
-  const handleStartSimulation = () => {
-    if (isSimulating) return;
-    setIsSimulating(true);
-    setSimProgress(0);
-    setActiveStep(1);
+  const stockLabel = stockName || ticker || "RELIANCE.NS";
 
-    const stepInterval = 1400; // ms per step
-    steps.forEach((step, idx) => {
-      setTimeout(() => {
-        setActiveStep(step.id);
-        setSimProgress(Math.round(((idx + 1) / steps.length) * 100));
-        if (idx === steps.length - 1) {
-          setTimeout(() => setIsSimulating(false), 800);
+  // Auto-play tour effect
+  useEffect(() => {
+    if (!isPlaying) return;
+    const timer = setInterval(() => {
+      setActiveStep((prev) => {
+        if (prev >= steps.length) {
+          setIsPlaying(false);
+          return steps.length;
         }
-      }, idx * stepInterval);
-    });
+        return prev + 1;
+      });
+    }, 3200);
+    return () => clearInterval(timer);
+  }, [isPlaying]);
+
+  const handleTogglePlay = () => {
+    if (!isPlaying && activeStep === steps.length) {
+      setActiveStep(1);
+    }
+    setIsPlaying((prev) => !prev);
   };
 
-  const currentStepData = steps.find(s => s.id === activeStep) || steps[0];
+  const handleReset = () => {
+    setIsPlaying(false);
+    setActiveStep(1);
+  };
+
+  const currentStep = steps.find((s) => s.id === activeStep) || steps[0];
+  const progressPercent = ((activeStep - 1) / (steps.length - 1)) * 100;
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300 pb-16 max-w-7xl mx-auto">
-      
-      {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/80 pb-5">
+    <div className="max-w-6xl mx-auto space-y-6 pb-14 animate-in fade-in duration-300">
+      {/* 1. Clean Header + Tour Controls */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/70 pb-5">
         <div>
-          <div className="flex items-center gap-2 mb-1.5">
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-primary/10 text-primary border border-primary/20 flex items-center gap-1.5">
-              <Workflow className="w-3.5 h-3.5" /> Pipeline Architecture
-            </span>
-            <span className="text-xs text-secondary font-mono">
-              Active Stock: <b className="text-foreground">{stockName || ticker}</b> ({ticker})
-            </span>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/25 text-primary text-xs font-medium mb-2">
+            <Workflow className="w-3.5 h-3.5" />
+            <span>Interactive Visual Guide · {stockLabel}</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-bold text-foreground tracking-tight">
-            How AlphaTrade Generates Predictions
+            How AlphaTrade Predicts a Stock
           </h1>
-          <p className="text-secondary text-xs md:text-sm mt-1 max-w-2xl leading-relaxed">
-            What happens behind the scenes the moment you click <b>"Run Prediction & Analysis"</b> on the terminal.
+          <p className="text-sm text-secondary mt-1">
+            Follow the 5 simple steps that run whenever you click{" "}
+            <span className="text-foreground font-medium">Run Prediction</span>.
           </p>
         </div>
 
-        {/* Action Button: Simulate Pipeline */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
-            onClick={handleStartSimulation}
-            disabled={isSimulating}
-            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary to-blue-500 hover:from-primary/90 hover:to-blue-600 text-black font-semibold text-xs font-mono flex items-center gap-2 shadow-[0_0_15px_rgba(0,242,254,0.3)] hover:shadow-[0_0_20px_rgba(0,242,254,0.5)] active:scale-95 transition-all disabled:opacity-60 cursor-pointer"
+            onClick={handleTogglePlay}
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary to-blue-500 hover:opacity-95 text-black font-semibold text-xs flex items-center gap-2 shadow-[0_0_20px_rgba(0,242,254,0.3)] active:scale-95 transition-all cursor-pointer"
           >
-            {isSimulating ? (
+            {isPlaying ? (
               <>
-                <RefreshCw className="w-4 h-4 animate-spin text-black" />
-                <span>EXECUTING LIVE SIMULATION ({simProgress}%)...</span>
+                <Pause className="w-4 h-4 fill-current" />
+                <span>Pause Tour</span>
               </>
             ) : (
               <>
-                <Play className="w-4 h-4 fill-current text-black" />
-                <span>SIMULATE PREDICTION FLOW</span>
+                <Play className="w-4 h-4 fill-current" />
+                <span>{activeStep === steps.length ? "Replay Tour" : "Watch Auto-Tour"}</span>
               </>
             )}
+          </button>
+
+          <button
+            onClick={handleReset}
+            title="Reset to Step 1"
+            className="p-2.5 rounded-xl bg-surface-raised border border-border text-secondary hover:text-foreground hover:border-primary/40 transition-colors cursor-pointer"
+          >
+            <RotateCcw className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* Interactive Step Navigator Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-        {steps.map((s) => {
-          const isCurrent = s.id === activeStep;
-          const isPassed = s.id < activeStep;
-          const Icon = s.icon;
+      {/* 2. Organized 5-Step Progress Timeline */}
+      <div className="relative pt-1">
+        {/* Background track & animated fill (Desktop) */}
+        <div className="hidden md:block absolute top-6 left-10 right-10 h-0.5 bg-border/70 z-0">
+          <motion.div
+            className="h-full bg-gradient-to-r from-primary to-emerald-400 shadow-[0_0_10px_rgba(0,242,254,0.6)]"
+            animate={{ width: `${progressPercent}%` }}
+            transition={{ duration: 0.45, ease: "easeInOut" }}
+          />
+        </div>
 
-          return (
-            <button
-              key={s.id}
-              onClick={() => {
-                if (!isSimulating) setActiveStep(s.id);
-              }}
-              className={`p-3 rounded-xl border text-left transition-all duration-300 relative overflow-hidden ${
-                isCurrent 
-                  ? "bg-primary/10 border-primary text-foreground shadow-[0_0_15px_rgba(0,242,254,0.15)] ring-1 ring-primary/50" 
-                  : isPassed
-                  ? "bg-surface-raised/80 border-border text-foreground hover:border-primary/40"
-                  : "bg-surface/50 border-border/50 text-secondary hover:text-foreground hover:bg-surface-raised/40"
-              }`}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-surface border border-border">
-                  0{s.id}
-                </span>
-                <Icon className={`w-4 h-4 ${isCurrent ? "text-primary animate-pulse" : isPassed ? "text-emerald-400" : "text-secondary"}`} />
-              </div>
-              <div className="text-xs font-semibold truncate leading-tight">
-                {s.title.split(" ")[0]} {s.title.split(" ")[1]}
-              </div>
-              <div className="text-[10px] font-mono text-secondary/70 mt-1 truncate">
-                {s.duration}
-              </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 relative z-10">
+          {steps.map((s) => {
+            const Icon = s.icon;
+            const isActive = s.id === activeStep;
+            const isDone = s.id < activeStep;
 
-              {isCurrent && (
-                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary shadow-[0_0_8px_rgba(0,242,254,0.8)]" />
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Main Interactive Stage */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        
-        {/* Left Column: Stage Deep Dive (7 Cols) */}
-        <div className="lg:col-span-7 glass-card p-6 space-y-6">
-          <div>
-            <div className="flex items-center justify-between text-xs font-mono text-secondary mb-2">
-              <span className="text-primary font-semibold">{currentStepData.phase}</span>
-              <span className="px-2 py-0.5 rounded bg-surface-raised border border-border">Latency: {currentStepData.duration}</span>
-            </div>
-            <h2 className="text-xl md:text-2xl font-bold text-foreground tracking-tight flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-lg bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shrink-0">
-                <currentStepData.icon className="w-4 h-4" />
-              </span>
-              {currentStepData.title}
-            </h2>
-            <p className="text-sm text-secondary leading-relaxed mt-2.5">
-              {currentStepData.description}
-            </p>
-          </div>
-
-          {/* Mathematical Formula / Logic Box */}
-          {currentStepData.formula && (
-            <div className="p-4 rounded-xl bg-surface-raised border border-border/80">
-              <div className="text-[11px] font-mono uppercase text-secondary flex items-center gap-1.5 mb-1.5">
-                <Code2 className="w-3.5 h-3.5 text-primary" /> Mathematical Formulation
-              </div>
-              <div className="text-xs md:text-sm font-mono text-primary font-semibold overflow-x-auto py-1">
-                {currentStepData.formula}
-              </div>
-            </div>
-          )}
-
-          {/* Under the Hood Data Matrix */}
-          <div>
-            <h3 className="text-xs font-mono uppercase text-secondary tracking-wider mb-3 flex items-center gap-1.5">
-              <Database className="w-3.5 h-3.5 text-primary" /> Active Pipeline Operations
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {Object.entries(currentStepData.dataSnippet).map(([label, val]) => (
-                <div key={label} className="p-3 rounded-lg bg-surface-raised/40 border border-border/60 text-xs">
-                  <div className="text-secondary text-[11px] font-mono mb-0.5">{label}</div>
-                  <div className="text-foreground font-medium text-xs leading-snug">{val}</div>
+            return (
+              <button
+                key={s.id}
+                onClick={() => {
+                  setIsPlaying(false);
+                  setActiveStep(s.id);
+                }}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
+                  isActive
+                    ? "bg-surface border-primary shadow-[0_0_20px_rgba(0,242,254,0.18)] ring-1 ring-primary/40"
+                    : isDone
+                    ? "bg-surface/90 border-emerald-500/30 text-foreground hover:border-primary/40"
+                    : "bg-surface/50 border-border/60 text-secondary hover:text-foreground hover:bg-surface/80"
+                }`}
+              >
+                <div
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border transition-colors ${
+                    isActive
+                      ? "bg-primary text-black border-primary"
+                      : isDone
+                      ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                      : "bg-surface-raised text-secondary border-border"
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
                 </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Pedagogical Why It Matters Box */}
-          <div className="p-4 rounded-xl bg-primary/5 border border-primary/20">
-            <div className="flex items-start gap-2.5">
-              <Sparkles className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-              <div>
-                <span className="text-xs font-semibold text-primary block mb-1">
-                  Why This Step Is Critical:
-                </span>
-                <p className="text-xs text-foreground/90 leading-relaxed">
-                  {currentStepData.explanation}
-                </p>
-              </div>
-            </div>
-          </div>
+                <div className="min-w-0">
+                  <div className="text-[10px] font-mono text-secondary">Step {s.id}</div>
+                  <div className="text-xs font-semibold text-foreground truncate">
+                    {s.shortTitle}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
         </div>
-
-        {/* Right Column: Visual Tensor & Pipeline Flow (5 Cols) */}
-        <div className="lg:col-span-5 space-y-4">
-          
-          {/* Active Tensor Shape Card */}
-          <div className="glass-card p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-border/80 pb-3">
-              <h3 className="text-xs font-mono uppercase font-semibold text-foreground flex items-center gap-2">
-                <Layers className="w-4 h-4 text-primary" /> In-Memory Tensor State
-              </h3>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                Shape Verified
-              </span>
-            </div>
-
-            <div className="p-3.5 rounded-lg bg-black/40 border border-border font-mono text-xs text-emerald-400 leading-relaxed overflow-x-auto">
-              <span className="text-secondary/60">// Tensor transformation at Stage {activeStep}:</span>
-              <div className="mt-1 font-semibold">{currentStepData.tensor}</div>
-            </div>
-
-            <div className="space-y-2 text-xs font-mono">
-              <div className="flex justify-between py-1.5 border-b border-border/40">
-                <span className="text-secondary">Execution Latency</span>
-                <span className="text-foreground font-semibold">{currentStepData.duration}</span>
-              </div>
-              <div className="flex justify-between py-1.5 border-b border-border/40">
-                <span className="text-secondary">Memory Footprint</span>
-                <span className="text-primary font-bold">~4.8 MB</span>
-              </div>
-              <div className="flex justify-between py-1.5 border-b border-border/40">
-                <span className="text-secondary">Processor Mode</span>
-                <span className="text-foreground">CPU Deterministic Mode</span>
-              </div>
-              <div className="flex justify-between py-1.5">
-                <span className="text-secondary">Lookback Sequence</span>
-                <span className="text-foreground">5 Time Steps (t-4 → t)</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Quick Step Navigation Controls */}
-          <div className="glass-card p-4 flex items-center justify-between text-xs">
-            <button
-              onClick={() => setActiveStep(prev => Math.max(1, prev - 1))}
-              disabled={activeStep === 1 || isSimulating}
-              className="px-3 py-1.5 rounded-lg border border-border text-secondary hover:text-foreground hover:bg-surface-raised disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-            >
-              ← Previous Step
-            </button>
-
-            <span className="font-mono text-secondary">
-              Stage <b className="text-foreground">{activeStep}</b> of {steps.length}
-            </span>
-
-            <button
-              onClick={() => setActiveStep(prev => Math.min(steps.length, prev + 1))}
-              disabled={activeStep === steps.length || isSimulating}
-              className="px-3 py-1.5 rounded-lg bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20 disabled:opacity-40 disabled:cursor-not-allowed transition-colors font-medium"
-            >
-              Next Step →
-            </button>
-          </div>
-
-          {/* Ready to Trade CTA */}
-          <div className="glass-card p-5 text-center space-y-3">
-            <div className="text-xs font-semibold text-foreground">
-              Ready to see this pipeline on live market data?
-            </div>
-            <a
-              href="/dashboard"
-              className="inline-flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-surface-raised hover:bg-surface-raised/80 border border-primary/30 text-primary text-xs font-mono font-semibold transition-all hover:border-primary shadow-sm"
-            >
-              Open Live Terminal & Predict →
-            </a>
-          </div>
-
-        </div>
-
       </div>
 
+      {/* 3. Main Interactive 3D Stage + Plain-English Explanation */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        {/* Left: 3D Animated Visualizer (7 Cols) */}
+        <div className="lg:col-span-7 flex flex-col">
+          <Stage3DVisualizer step={activeStep} stockLabel={stockLabel} />
+        </div>
+
+        {/* Right: Beginner Explanation Card (5 Cols) */}
+        <div className="lg:col-span-5 glass-card p-6 flex flex-col justify-between space-y-5">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={currentStep.id}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.25 }}
+              className="space-y-4"
+            >
+              <div>
+                <div className="text-xs font-mono text-primary font-semibold uppercase tracking-wider">
+                  Step {currentStep.id} of {steps.length}
+                </div>
+                <h2 className="text-xl font-bold text-foreground mt-1">
+                  {currentStep.title}
+                </h2>
+                <p className="text-xs text-secondary mt-0.5">{currentStep.subtitle}</p>
+              </div>
+
+              {/* Plain-English Summary */}
+              <p className="text-sm text-foreground/90 leading-relaxed">
+                {currentStep.plainSummary}
+              </p>
+
+              {/* Simple Analogy Box */}
+              <div className="p-3.5 rounded-xl bg-primary/5 border border-primary/20 flex items-start gap-2.5">
+                <Lightbulb className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-xs font-semibold text-primary mb-0.5">
+                    Simple Analogy
+                  </div>
+                  <p className="text-xs text-foreground/85 leading-relaxed">
+                    {currentStep.analogy}
+                  </p>
+                </div>
+              </div>
+
+              {/* Input -> Output Visual Pills */}
+              <div className="flex items-center gap-2 pt-1">
+                <div className="flex-1 p-2.5 rounded-lg bg-surface-raised/60 border border-border/70">
+                  <div className="text-[10px] text-secondary uppercase font-mono">Goes In</div>
+                  <div className="text-xs font-medium text-foreground mt-0.5 truncate">
+                    {currentStep.inputLabel}
+                  </div>
+                </div>
+                <ArrowRight className="w-4 h-4 text-primary shrink-0" />
+                <div className="flex-1 p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25">
+                  <div className="text-[10px] text-emerald-300 uppercase font-mono">Comes Out</div>
+                  <div className="text-xs font-medium text-emerald-400 mt-0.5 truncate">
+                    {currentStep.outputLabel}
+                  </div>
+                </div>
+              </div>
+
+              {/* Optional Collapsible Technical Details (For Curious/Advanced Users) */}
+              <div className="border-t border-border/60 pt-3">
+                <button
+                  onClick={() => setShowTech((prev) => !prev)}
+                  className="w-full flex items-center justify-between text-xs text-secondary hover:text-foreground transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5 font-mono">
+                    <Code2 className="w-3.5 h-3.5 text-primary" />
+                    Technical & Math Details (Optional)
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform ${showTech ? "rotate-180" : ""}`}
+                  />
+                </button>
+
+                {showTech && (
+                  <div className="mt-3 p-3 rounded-lg bg-black/40 border border-border/70 space-y-1.5 text-xs font-mono">
+                    <div className="text-primary font-semibold">
+                      {currentStep.techDetails.module}
+                    </div>
+                    <div className="text-emerald-400 break-words">
+                      {currentStep.techDetails.tensorOrFormula}
+                    </div>
+                    <div className="text-secondary text-[11px] font-sans">
+                      {currentStep.techDetails.notes}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </AnimatePresence>
+
+          {/* Step Navigation Footer */}
+          <div className="flex items-center justify-between pt-3 border-t border-border/70">
+            <button
+              onClick={() => {
+                setIsPlaying(false);
+                setActiveStep((p) => Math.max(1, p - 1));
+              }}
+              disabled={activeStep === 1}
+              className="px-3 py-1.5 rounded-lg border border-border text-xs text-secondary hover:text-foreground hover:bg-surface-raised disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" /> Previous
+            </button>
+
+            <Link
+              href="/dashboard"
+              className="text-xs font-medium text-primary hover:underline flex items-center gap-1"
+            >
+              <Sparkles className="w-3.5 h-3.5" /> Try Live Terminal
+            </Link>
+
+            <button
+              onClick={() => {
+                setIsPlaying(false);
+                setActiveStep((p) => Math.min(steps.length, p + 1));
+              }}
+              disabled={activeStep === steps.length}
+              className="px-3 py-1.5 rounded-lg bg-primary/15 border border-primary/40 text-xs font-medium text-primary hover:bg-primary/25 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 transition-colors cursor-pointer"
+            >
+              Next <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
