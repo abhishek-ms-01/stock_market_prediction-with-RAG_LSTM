@@ -172,3 +172,21 @@ The application will be running at `http://localhost:3000`.
 <div align="center">
   <i>Engineered for the future of decentralized and AI-driven quantitative finance.</i>
 </div>
+
+## Automated NSE and BSE prediction history
+
+[History](https://stock-market-prediction-with-rag-ls.vercel.app/dashboard/history) reads the public forecast-data branch via a Next.js route. The dashboard and collection work independently of the local machine and Render uptime. The route reads one month at a time. Filter by month, exchange-qualified ticker or horizon. A cloud update timestamp indicates the latest checkpoint. GitHub caching can delay new results by several minutes.
+
+### Cloud schedule
+
+The Market forecasts GitHub Actions workflow starts two weekday runners ahead of the morning and afternoon shifts. Each waits for its window in Asia/Kolkata (09:15–12:35 and 12:35–15:30), skips XNSE holidays, and saves its work every cycle. The workflow uses the repository token to write only forecast records and status to the orphan forecast-data branch. The verify dispatch tests the model, restores history and checks Git access without generating forecasts. GitHub scheduling is best effort. Inspect Actions for missed shifts and re-enable scheduled runs if GitHub disables them after inactivity.
+
+The default sample includes three NSE and three BSE listings from six different terminal companies. A date-seeded draw keeps it stable across restarts. A missing or stale feed is skipped. Each five-minute close from 09:20 uses the intraday LSTM and sentiment logic. The 5, 15, 30 and 60 minute predictions share one model score with volatility scaled by the square root of time. Manual terminal requests do not enter this history.
+
+- Horizons start at the reference candle close. Issue time records when inference finished. Forecasts more than 90 seconds late or targeting beyond 15:30 are skipped.
+- A 10:05 target uses the 10:00–10:05 candle close. Pending closes are checked during the next session even when the watchlist changes. Missing prices outside the five-trading-day feed window can remain pending. Historical predictions are never backfilled.
+- Direction compares the signs of predicted and actual changes from the starting price at full precision. Flat is a separate outcome. Mean absolute percentage error averages absolute price differences divided by actual price, multiplied by 100. Both exclude pending rows.
+
+### Development
+
+Run backend tests from backend with `venv/bin/python -m unittest discover -s tests -v`. The optional local FastAPI worker stores a separate SQLite history at `/api/history`. It is disabled by default on Render. Set TRACK_ENABLED=0 to disable local collection. TRACK_SYMBOLS can override the random selection with comma-separated .NS and .BO listings. TRACK_CLOSURES adds closure dates in YYYY-MM-DD format. Keep the holidays dependency updated. Special sessions are excluded. Never commit backend/.env or API keys.

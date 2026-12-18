@@ -1,0 +1,53 @@
+name: Market forecasts
+on:
+  schedule:
+    # Start runners early to allow for queueing and dependency installation.
+    - cron: '47 2 * * 1-5'
+    - cron: '17 6 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      shift:
+        type: choice
+        options: [verify, morning, afternoon]
+        default: verify
+        description: Verify the installation or run one trading shift
+
+permissions:
+  contents: write
+env:
+  SHIFT: ${{ inputs.shift || (github.event.schedule == '47 2 * * 1-5' && 'morning' || 'afternoon') }}
+
+jobs:
+  track:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 325
+    concurrency:
+      group: market-${{ inputs.shift || (github.event.schedule == '47 2 * * 1-5' && 'morning' || 'afternoon') }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -q -r backend/requirements.txt
+      - name: Test the model and evaluation logic
+        working-directory: backend
+        run: python -m unittest discover -s tests -v
+      - name: Wait for the regular session
+        id: session
+        working-directory: backend
+        run: python cloud.py wait
+      - uses: actions/checkout@v4
+        if: steps.session.outputs.active == 'yes'
+        with:
+          ref: forecast-data
+          path: history-store
+      - name: Run forecasts and checkpoint prices
+        if: steps.session.outputs.active == 'yes'
+        working-directory: backend
+        run: python cloud.py run

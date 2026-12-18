@@ -187,7 +187,7 @@ class LiveNewsFetcher:
     def __init__(self):
         self.newsapi_key = os.getenv("NEWS_API_KEY", "")
         self.alphavantage_key = os.getenv("ALPHA_VANTAGE_API_KEY", "")
-        self.finnhub_key = os.getenv("FINNHUB_API_KEY", "dac2t21r01qk72tssfpgdac2t21r01qk72tssfq0")
+        self.finnhub_key = os.getenv("FINNHUB_API_KEY", "")
 
     def fetch_finnhub_quote(self, symbol: str) -> dict:
         """Fetches real-time zero-delay stock market price quote from Finnhub."""

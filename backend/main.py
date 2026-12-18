@@ -19,7 +19,27 @@ from data_ingestion.live_news_fetcher import LiveNewsFetcher
 from data_ingestion.upstox_fetcher import UpstoxDataFetcher
 from prediction.online_trainer import DynamicLSTMOnlineTrainer
 
-app = FastAPI(title="AI Stock Market Prediction API")
+from contextlib import asynccontextmanager
+from threading import Event, Thread
+from prediction import tracking
+
+
+@asynccontextmanager
+async def lifespan(app):
+    tracking.initialize()
+    stop = Event()
+    worker = Thread(target=tracking.run, args=(stop, predict_batch), daemon=True)
+    if tracking.ENABLED:
+        worker.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        if worker.is_alive():
+            worker.join(timeout=2)
+
+
+app = FastAPI(lifespan=lifespan, title="AI Stock Market Prediction API")
 live_fetcher = LiveNewsFetcher()
 upstox_fetcher = UpstoxDataFetcher()
 online_trainer = DynamicLSTMOnlineTrainer()
@@ -51,62 +71,7 @@ def health_check():
 # ---------------------------------------------------
 # EXACT STOCKS DICT FROM APP.PY
 # ---------------------------------------------------
-stocks = {
-    "Reliance Industries": "RELIANCE.NS",
-    "Tata Consultancy Services": "TCS.NS",
-    "Infosys": "INFY.NS",
-    "HDFC Bank": "HDFCBANK.NS",
-    "ICICI Bank": "ICICIBANK.NS",
-    "State Bank of India": "SBIN.NS",
-    "Bharti Airtel": "BHARTIARTL.NS",
-    "ITC Limited": "ITC.NS",
-    "Larsen & Toubro": "LT.NS",
-    "Tata Steel": "TATASTEEL.NS",
-    "Axis Bank": "AXISBANK.NS",
-    "Kotak Mahindra Bank": "KOTAKBANK.NS",
-    "Maruti Suzuki": "MARUTI.NS",
-    "Sun Pharma": "SUNPHARMA.NS",
-    "Titan Company": "TITAN.NS",
-    "Asian Paints": "ASIANPAINT.NS",
-    "Bajaj Finance": "BAJFINANCE.NS",
-    "HCL Technologies": "HCLTECH.NS",
-    "NTPC Limited": "NTPC.NS",
-    "Power Grid Corp": "POWERGRID.NS",
-    "UltraTech Cement": "ULTRACEMCO.NS",
-    "Mahindra & Mahindra": "M&M.NS",
-    "Adani Ports": "ADANIPORTS.NS",
-    "Adani Enterprises": "ADANIENT.NS",
-    "Coal India": "COALINDIA.NS",
-    "Hindalco Industries": "HINDALCO.NS",
-    "Grasim Industries": "GRASIM.NS",
-    "ONGC": "ONGC.NS",
-    "Tech Mahindra": "TECHM.NS",
-    "IndusInd Bank": "INDUSINDBK.NS",
-    "Nestle India": "NESTLEIND.NS",
-    "Cipla": "CIPLA.NS",
-    "Dr. Reddy's Labs": "DRREDDY.NS",
-    "Eicher Motors": "EICHERMOT.NS",
-    "Wipro Limited": "WIPRO.NS",
-    "JSW Steel": "JSWSTEEL.NS",
-    "Hero MotoCorp": "HEROMOTOCO.NS",
-    "Britannia Industries": "BRITANNIA.NS",
-    "Apollo Hospitals": "APOLLOHOSP.NS",
-    "SBI Life Insurance": "SBILIFE.NS",
-    "HDFC Life Insurance": "HDFCLIFE.NS",
-    "Tata Consumer": "TATACONSUM.NS",
-    "Trent Limited": "TRENT.NS",
-    "Bharat Electronics": "BEL.NS",
-    "Shriram Finance": "SHRIRAMFIN.NS",
-    "Divi's Laboratories": "DIVISLAB.NS",
-    "Bajaj Auto": "BAJAJ-AUTO.NS",
-    "Hindustan Aeronautics": "HAL.NS",
-    "Suzlon Energy": "SUZLON.NS",
-    "Indian Railway Finance": "IRFC.NS",
-    "Tata Power": "TATAPOWER.NS",
-    "BHEL": "BHEL.NS",
-    "IREDA": "IREDA.NS",
-    "Vedanta Limited": "VEDL.NS"
-}
+from prediction.universe import stocks
 
 # ---------------------------------------------------
 # NATIVE TECHNICAL INDICATORS FROM APP.PY
@@ -286,7 +251,7 @@ def chat(req: ChatRequest, ticker: str = "RELIANCE.NS"):
     
     # Pre-fetch & dynamically index live news for requested ticker so RAG stays fresh
     try:
-        ticker_name = [k for k, v in stocks.items() if v == ticker]
+        ticker_name = [k for k, v in stocks.items() if v == ticker.replace(".BO", ".NS")]
         tname = ticker_name[0] if ticker_name else ticker
         df_live = live_fetcher.get_live_news_for_ticker(tname, ticker)
         if not df_live.empty and hasattr(bot, 'rag_engine') and bot.rag_engine:
@@ -388,6 +353,24 @@ def check_market_session_status(ticker: str, df: pd.DataFrame = None):
 @app.get("/api/forecast")
 @app.get("/api/predict")
 def get_forecast(ticker: str = "RELIANCE.NS", horizon: str = "1d", force_retrain: bool = False):
+    return _forecast(ticker, horizon, force_retrain)
+
+
+@app.get("/api/history")
+def history(ticker: str = "", minutes: int = 0, page: int = Query(1, ge=1, le=1000000)):
+    return tracking.history(ticker, minutes, page)
+
+
+def predict_batch(ticker, bars):
+    # The intraday model produces one score. Only the volatility scaling varies.
+    result = _forecast(ticker, "5m", False, bars)
+    if not result["is_market_open"] or result["current_price"] != bars.Close.iloc[-1]:
+        raise ValueError("Model did not use the latest completed bar")
+    return {m: result["current_price"] * (1 + result["move_pct"] * (m / 5) ** 0.5)
+            for m in tracking.HORIZONS}
+
+
+def _forecast(ticker, horizon, force_retrain, bars=None):
     try:
         global model_instance
         if model_instance is None:
@@ -449,7 +432,7 @@ def get_forecast(ticker: str = "RELIANCE.NS", horizon: str = "1d", force_retrain
 
         # --- INTRADAY ---
         if horizon != "1d":
-            df_intra_raw = fetch_stock_data_raw(ticker, "5d", interval="5m")
+            df_intra_raw = bars if bars is not None else fetch_stock_data_raw(ticker, "5d", interval="5m")
             if df_intra_raw.empty:
                 raise HTTPException(status_code=404, detail="Intraday data unavailable")
                 
@@ -476,7 +459,7 @@ def get_forecast(ticker: str = "RELIANCE.NS", horizon: str = "1d", force_retrain
             df_intra['Momentum_Factor'] = df_intra['Return'].apply(lambda x: 1.0 if x > 0 else 0.0)
             # Real-time composite sentiment integration for intraday RAG
             try:
-                ticker_name = [k for k, v in stocks.items() if v == ticker]
+                ticker_name = [k for k, v in stocks.items() if v == ticker.replace(".BO", ".NS")]
                 tname = ticker_name[0] if ticker_name else ticker
                 from data_ingestion.live_news_fetcher import compute_weighted_composite_sentiment
                 df_live = live_fetcher.get_live_news_for_ticker(tname, ticker)
@@ -496,8 +479,12 @@ def get_forecast(ticker: str = "RELIANCE.NS", horizon: str = "1d", force_retrain
             if len(df_intra) < 5:
                 raise HTTPException(status_code=400, detail="Insufficient data for 5-step lookback.")
                 
+            if bars is not None and df_intra.Date.iloc[-1] != bars.Date.iloc[-1]:
+                raise ValueError("Latest bar lacks model features")
             session_info = check_market_session_status(ticker, df_intra)
             if not session_info["is_market_open"]:
+                if bars is not None:
+                    raise ValueError("Session ended")
                 # Market is CLOSED - Gracefully compute Tomorrow's workable daily forecast
                 trained_model, scaler_obj, meta_info = online_trainer.train_up_to_date_model(ticker, period="6mo", force_retrain=force_retrain)
                 df_daily = process_stock_data(ticker, "6mo")
@@ -646,7 +633,7 @@ def train_model(ticker: str = "RELIANCE.NS", force_retrain: bool = True):
 @app.get("/api/live-news")
 def get_live_news(ticker: str = "RELIANCE.NS"):
     """Fetches real-time breaking live news for a given stock ticker with credibility & recency decay weighted sentiment."""
-    ticker_name = [k for k, v in stocks.items() if v == ticker]
+    ticker_name = [k for k, v in stocks.items() if v == ticker.replace(".BO", ".NS")]
     tname = ticker_name[0] if ticker_name else ticker
     
     df_live = live_fetcher.get_live_news_for_ticker(tname, ticker)
@@ -676,7 +663,7 @@ def get_indicators(ticker: str, period: str = "6mo"):
     last_10 = df.tail(10)[['Date', 'Close', 'MA_20', 'RSI', 'MACD', 'Return', 'Volatility']].to_dict(orient="records")
     
     # Live Real-Time News Data Fetching
-    ticker_name = [k for k, v in stocks.items() if v == ticker]
+    ticker_name = [k for k, v in stocks.items() if v == ticker.replace(".BO", ".NS")]
     tname = ticker_name[0] if ticker_name else ticker
     df_live = live_fetcher.get_live_news_for_ticker(tname, ticker)
     

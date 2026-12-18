@@ -29,3 +29,6 @@ backend/.env
 # Logs & temporary files
 *.log
 scratch/
+
+# Local forecast history
+backend/*.sqlite3*

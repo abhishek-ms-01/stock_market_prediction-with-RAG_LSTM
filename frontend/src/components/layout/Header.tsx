@@ -2,7 +2,7 @@
 
 import { useAppStore } from "@/store/appStore";
 import { useState, useRef, useEffect } from "react";
-import { ChevronDown, Search, Menu, Zap, TrendingUp } from "lucide-react";
+import { ChevronDown, Search, Menu } from "lucide-react";
 
 const periodMap: Record<string, string> = {
   "6M": "6mo",
@@ -37,7 +37,7 @@ export function Header() {
     e.preventDefault();
     if (customSymbol.trim()) {
       const cleanSym = customSymbol.trim().toUpperCase();
-      const newTicker = cleanSym.endsWith(".NS") ? cleanSym : `${cleanSym}.NS`;
+      const newTicker = /\.(NS|BO)$/.test(cleanSym) ? cleanSym : `${cleanSym}.NS`;
       setTicker(newTicker, cleanSym.replace(".NS", ""));
       setCustomSymbol("");
     }
