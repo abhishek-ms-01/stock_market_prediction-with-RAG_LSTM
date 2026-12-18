@@ -1,15 +1,18 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { createChart, ColorType, CrosshairMode, IChartApi, ISeriesApi } from "lightweight-charts";
+import { createChart, ColorType, CrosshairMode, IChartApi, ISeriesApi, UTCTimestamp } from "lightweight-charts";
+
+import type { StockDataPoint } from "@/hooks/useStockData";
 
 interface ChartProps {
-  data: any[];
+  data: StockDataPoint[];
+  intraday?: boolean;
   showSMA?: boolean;
   showVolume?: boolean;
 }
 
-export function ChartPanel({ data, showSMA = true, showVolume = true }: ChartProps) {
+export function ChartPanel({ data, intraday = false, showSMA = true, showVolume = true }: ChartProps) {
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candlestickSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -37,7 +40,8 @@ export function ChartPanel({ data, showSMA = true, showVolume = true }: ChartPro
       },
       timeScale: {
         borderColor: "rgba(32, 45, 69, 0.5)",
-        timeVisible: true,
+        timeVisible: intraday,
+        secondsVisible: false,
       },
       autoSize: true,
     });
@@ -85,61 +89,40 @@ export function ChartPanel({ data, showSMA = true, showVolume = true }: ChartPro
     // LineStyle.Dashed is 3, Dotted is 2. Let's use 2.
 
     return () => {
+      fitted.current = false;
       chart.remove();
     };
-  }, []);
+  }, [intraday]);
 
-  // Update data
+  const fitted = useRef(false);
   useEffect(() => {
-    if (!candlestickSeriesRef.current || !volumeSeriesRef.current || !smaSeriesRef.current || !data.length) return;
-
-    // Helper to format time for lightweight-charts
-    const formatTime = (t: string) => {
-      if (t.includes('T')) return t.split('T')[0];
-      return t;
-    };
-
-    // Make sure data is sorted by date ascending
-    const sortedData = [...data].sort((a, b) => new Date(a.Date).getTime() - new Date(b.Date).getTime());
-
-    const candleData = sortedData.map(d => ({
-      time: formatTime(d.Date) as any, // Lightweight charts typings
-      open: d.Open,
-      high: d.High,
-      low: d.Low,
-      close: d.Close,
+    if (!data.length) return;
+    // Lightweight Charts renders timestamps as UTC. Shift the display axis to IST.
+    const points = data.map((bar,i) => ({
+      ...bar,
+      time: intraday ? (Date.parse(bar.Date)/1000 + 19800) as UTCTimestamp : bar.Date,
+      average: intraday && i >= 19
+        ? data.slice(i-19,i+1).reduce((sum,b) => sum+b.Close,0)/20
+        : bar.MA_20
     }));
-
-    const volumeData = sortedData.map(d => ({
-      time: formatTime(d.Date) as any,
-      value: d.Volume,
-      color: d.Close >= d.Open ? "rgba(16, 185, 129, 0.5)" : "rgba(244, 63, 94, 0.5)",
-    }));
-
-    const smaData = sortedData
-      .filter(d => d.MA_20 !== null && d.MA_20 !== undefined && !isNaN(d.MA_20))
-      .map(d => ({
-        time: formatTime(d.Date) as any,
-        value: d.MA_20,
-      }));
-
-    try {
-      candlestickSeriesRef.current.setData(candleData);
-      volumeSeriesRef.current.setData(volumeData);
-      smaSeriesRef.current.setData(smaData);
-    } catch (e) {
-      console.warn("Chart data error:", e);
+    candlestickSeriesRef.current?.setData(points.map(b => ({
+      time:b.time, open:b.Open, high:b.High, low:b.Low, close:b.Close
+    })));
+    volumeSeriesRef.current?.setData(points.map(b => ({
+      time:b.time, value:b.Volume, color:b.Close >= b.Open ? "#10b98170" : "#f43f5e70"
+    })));
+    smaSeriesRef.current?.setData(points.flatMap(b =>
+      b.average != null && Number.isFinite(b.average) ? [{time:b.time,value:b.average}] : []));
+    if (!fitted.current) {
+      chartRef.current?.timeScale().fitContent();
+      fitted.current = true;
     }
+  }, [data, intraday]);
 
-    // Visibility toggles
-    smaSeriesRef.current.applyOptions({ visible: showSMA });
-    volumeSeriesRef.current.applyOptions({ visible: showVolume });
-
-    // Fit content
-    if (chartRef.current) {
-      chartRef.current.timeScale().fitContent();
-    }
-  }, [data, showSMA, showVolume]);
+  useEffect(() => {
+    smaSeriesRef.current?.applyOptions({visible:showSMA});
+    volumeSeriesRef.current?.applyOptions({visible:showVolume});
+  }, [showSMA, showVolume, intraday]);
 
   return (
     <div className="glass-panel p-1 w-full h-[450px]">

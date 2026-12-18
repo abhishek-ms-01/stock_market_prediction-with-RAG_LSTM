@@ -29,7 +29,7 @@ interface BeginnerStep {
   shortTitle: string;
   title: string;
   subtitle: string;
-  icon: any;
+  icon: typeof Database;
   plainSummary: string;
   analogy: string;
   inputLabel: string;
@@ -44,92 +44,82 @@ interface BeginnerStep {
 const steps: BeginnerStep[] = [
   {
     id: 1,
-    shortTitle: "Gather Clues",
-    title: "1. Gathering Live Prices & Breaking News",
-    subtitle: "Collecting everything happening right now",
+    shortTitle: "Market data",
+    title: "Choose a company and a time frame",
+    subtitle: "The chart and the model use different intervals.",
     icon: Database,
-    plainSummary:
-      "The moment you click Predict, AlphaTrade fetches the latest stock prices and today's breaking news headlines at the same time.",
-    analogy:
-      "Think of it like checking both the live traffic map AND breaking weather alerts before starting a road trip.",
-    inputLabel: "Your Stock Choice",
-    outputLabel: "Live Prices + Fresh News",
+    plainSummary: "The terminal shows one-minute candles or daily history. An intraday forecast uses five-minute price and volume data. The model also looks for recent company or sector news.",
+    analogy: "A forecast made at 10:00 for the next 30 minutes is checked against the candle ending at 10:30.",
+    inputLabel: "Ticker and horizon",
+    outputLabel: "Candles and news",
     techDetails: {
-      module: "Multi-Modal Ingestion (~120ms)",
-      tensorOrFormula: "120 OHLCV Candles + Real-Time RSS / Yahoo / Finnhub Feeds",
-      notes: "Deduplicates repeated news headlines using Jaccard similarity (0.85 threshold).",
+      module: "Intraday inputs",
+      tensorOrFormula: "Open · High · Low · Close · Volume",
+      notes: "The cloud tracker uses completed five-minute candles. It skips stale inputs and targets beyond the session close.",
     },
   },
   {
     id: 2,
-    shortTitle: "Read News Mood",
-    title: "2. Reading the Market Mood",
-    subtitle: "Separating fresh good/bad news from old rumors",
+    shortTitle: "News",
+    title: "Measure the tone of headlines",
+    subtitle: "Source and age affect each article’s weight.",
     icon: Newspaper,
-    plainSummary:
-      "Our AI reads every headline to see if it is positive, neutral, or negative. Brand-new news gets high importance, while old news fades away.",
-    analogy:
-      "A big earnings announcement 1 hour ago matters a lot. A rumor from 2 days ago is old news, so the AI ignores it.",
-    inputLabel: "Raw News Headlines",
-    outputLabel: "Time-Weighted Mood Score",
+    plainSummary: "The news reader scores headlines from negative to positive. It combines them into one value, giving more weight to recent articles and selected sources.",
+    analogy: "With equal source weights, a two-day-old article keeps about 82% of the weight of a new one.",
+    inputLabel: "Headlines",
+    outputLabel: "Sentiment score",
     techDetails: {
-      module: "VADER Financial NLP + FAISS RAG (~85ms)",
-      tensorOrFormula: "w_time = e^(-0.10 × Δt_hours) · 384-dim Vector Index",
-      notes: "Applies credibility weights (Reuters/Bloomberg 0.95) and strict date filtering.",
+      module: "Weighted sentiment",
+      tensorOrFormula: "weight = source credibility × exp(−0.1 × age in days)",
+      notes: "The model receives a neutral value of 0.5 when no usable news is available.",
     },
   },
   {
     id: 3,
-    shortTitle: "5-Day Patterns",
-    title: "3. Building a 5-Day Pattern Memory",
-    subtitle: "Turning messy numbers into clean signals",
+    shortTitle: "Features",
+    title: "Build a five-candle sequence",
+    subtitle: "Five intraday candles span 25 trading minutes.",
     icon: Layers,
-    plainSummary:
-      "Instead of looking at raw rupee prices, the system compares the last 5 days of speed, trading volume, and news mood side-by-side.",
-    analogy:
-      "Rather than asking 'Is 20°C hot?', it asks 'Is today warmer or colder than the last 5 days?' That works for any stock price.",
-    inputLabel: "Prices + Mood Scores",
-    outputLabel: "5-Day Pattern Stack",
+    plainSummary: "For each candle the system calculates changes in price, momentum and relative volume. It scales the inputs and passes the latest five rows to the model.",
+    analogy: "At 10:00 the cloud model uses candles starting at 09:35, 09:40, 09:45, 09:50 and 09:55.",
+    inputLabel: "Prices and news",
+    outputLabel: "5 rows × 16 inputs",
     techDetails: {
-      module: "Stationary Feature Engineering (~40ms)",
-      tensorOrFormula: "Tensor Shape: [Batch=1, Lookback=5 Days, Features=9]",
-      notes: "Includes RSI(14), MACD, Log Return, SMA-20 Ratio, Volume Ratio, Volatility & Sentiment.",
+      module: "Intraday feature preparation",
+      tensorOrFormula: "MinMaxScaler → [1, 5, 16]",
+      notes: "The same news value is applied across the window. Constant columns scale to zero, including the placeholder retrieval values. Their influence is limited.",
     },
   },
   {
     id: 4,
-    shortTitle: "AI Brain",
-    title: "4. The AI Brain Makes Its Call",
-    subtitle: "Spotting upward or downward momentum",
+    shortTitle: "Forecast",
+    title: "Estimate a direction and price",
+    subtitle: "One LSTM score drives four intraday targets.",
     icon: Brain,
-    plainSummary:
-      "The 5-day pattern stack enters our LSTM neural network—an AI built specifically to remember sequences—and predicts whether the price will go UP or DOWN.",
-    analogy:
-      "Like an experienced trader who watches how the past 5 days unfolded and spots when momentum is about to turn.",
-    inputLabel: "5-Day Pattern Stack",
-    outputLabel: "UP / DOWN Probability",
+    plainSummary: "The LSTM reads the sequence in order. A score above 0.5 points up. The price target depends on the score, recent volatility and how far ahead the forecast looks.",
+    analogy: "A score of 0.74 indicates upward movement. Only results measured later can tell you how often the forecast was right.",
+    inputLabel: "Five candles",
+    outputLabel: "5, 15, 30 or 60 min",
     techDetails: {
-      module: "64-Unit LSTM + Binary Focal Loss (~95ms)",
-      tensorOrFormula: "[1, 5, 9] → LSTM(64) → Dropout(0.2) → Dense(32) → Sigmoid",
-      notes: "Trained with Focal Loss (γ=2.0, α=0.25) so it catches real trend reversals.",
+      module: "Intraday target calculation",
+      tensorOrFormula: "move = (2 × score − 1) × mean volatility × √(minutes / 15)",
+      notes: "Target = starting price × (1 + move). The separate daily forecast uses a model trained on daily data. Outside market hours the terminal can switch to a next-session forecast.",
     },
   },
   {
     id: 5,
-    shortTitle: "Safety & Answer",
-    title: "5. Target Price & Risk Safety Check",
-    subtitle: "Giving you a clear, protected recommendation",
+    shortTitle: "History",
+    title: "Check the forecast against the market",
+    subtitle: "Only automated forecasts appear in History.",
     icon: ShieldCheck,
-    plainSummary:
-      "Finally, AlphaTrade calculates a realistic target price based on how volatile the stock is, checks downside risk, and gives a clear BUY, HOLD, or SELL signal.",
-    analogy:
-      "Not just saying 'it might go up', but also telling you how far it could move and how risky the trade is.",
-    inputLabel: "AI Probability Score",
-    outputLabel: "Target Price + BUY/HOLD/SELL",
+    plainSummary: "The cloud tracker draws three NSE and three BSE companies each trading day. Every five minutes it saves eligible targets. Each result stays pending until the exact target candle is available.",
+    analogy: "If the start was ₹100, the forecast ₹102 and the actual ₹101, the direction was correct and the price error was 0.99%.",
+    inputLabel: "Forecast and close",
+    outputLabel: "Direction and error",
     techDetails: {
-      module: "Quant Pricing & Risk Shield (~55ms)",
-      tensorOrFormula: "VaR_95% = 1.645 × σ_daily | Sharpe = (R_ann - 6.5%) / σ_ann",
-      notes: "Adjusts automatically for NSE/NYSE market hours and off-market sessions.",
+      module: "Forward evaluation",
+      tensorOrFormula: "Absolute error (%) = 100 × |target − actual| / actual",
+      notes: "A flat price is a separate outcome. Direction accuracy and mean absolute percentage error exclude pending rows. A closing candle may be checked during the next session.",
     },
   },
 ];
@@ -153,7 +143,7 @@ export default function HowItWorksPage() {
         }
         return prev + 1;
       });
-    }, 3200);
+    }, 10000);
     return () => clearInterval(timer);
   }, [isPlaying]);
 
@@ -179,14 +169,14 @@ export default function HowItWorksPage() {
         <div>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/25 text-primary text-xs font-medium mb-2">
             <Workflow className="w-3.5 h-3.5" />
-            <span>Interactive Visual Guide · {stockLabel}</span>
+            <span>Illustrative example · {stockLabel}</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-bold text-foreground tracking-tight">
-            How AlphaTrade Predicts a Stock
+            How intraday forecasts work
           </h1>
           <p className="text-sm text-secondary mt-1">
-            Follow the 5 simple steps that run whenever you click{" "}
-            <span className="text-foreground font-medium">Run Prediction</span>.
+            Follow a forecast from the first candle to its result in{" "}
+            <Link href="/dashboard/history" className="text-primary hover:underline">History</Link>.
           </p>
         </div>
 
@@ -306,12 +296,12 @@ export default function HowItWorksPage() {
                 {currentStep.plainSummary}
               </p>
 
-              {/* Simple Analogy Box */}
+              {/* Example Box */}
               <div className="p-3.5 rounded-xl bg-primary/5 border border-primary/20 flex items-start gap-2.5">
                 <Lightbulb className="w-4 h-4 text-primary shrink-0 mt-0.5" />
                 <div>
                   <div className="text-xs font-semibold text-primary mb-0.5">
-                    Simple Analogy
+                    Example
                   </div>
                   <p className="text-xs text-foreground/85 leading-relaxed">
                     {currentStep.analogy}
@@ -385,7 +375,7 @@ export default function HowItWorksPage() {
               href="/dashboard"
               className="text-xs font-medium text-primary hover:underline flex items-center gap-1"
             >
-              <Sparkles className="w-3.5 h-3.5" /> Try Live Terminal
+              <Sparkles className="w-3.5 h-3.5" /> Open terminal
             </Link>
 
             <button

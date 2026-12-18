@@ -25,9 +25,11 @@ export function useStockData() {
     let mounted = true;
     
     async function fetchData() {
+      setData([]);
+      setError(null);
       setLoading(true);
       try {
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/stock-data?ticker=${ticker}&period=${period}`);
+        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/stock-data?ticker=${encodeURIComponent(ticker)}&period=${period}`);
         if (!res.ok) throw new Error("Backend not reachable or data unavailable");
         
         const json = await res.json();
@@ -35,9 +37,9 @@ export function useStockData() {
           setData(json);
           setError(null);
         }
-      } catch (err: any) {
+      } catch (err) {
         if (mounted) {
-          setError(err.message);
+          setError(err instanceof Error ? err.message : "Data unavailable");
         }
       } finally {
         if (mounted) setLoading(false);

@@ -6,20 +6,21 @@ import {
   ArrowDownRight,
   BarChart3, 
   Activity, 
-  Clock, 
+
   SlidersHorizontal,
   Target,
   TrendingUp,
   TrendingDown,
   ShieldAlert,
-  Scale,
+
   RefreshCw,
   Sparkles,
-  Zap,
+
   Play
 } from "lucide-react";
 import { MetricCard } from "@/components/dashboard/MetricCard";
 import { ChartPanel } from "@/components/charts/ChartPanel";
+import { useIntraday } from "@/hooks/useIntraday";
 import { useStockData } from "@/hooks/useStockData";
 import { useAppStore } from "@/store/appStore";
 
@@ -33,18 +34,32 @@ const horizonOptions = [
 
 export default function DashboardOverview() {
   const { ticker, period } = useAppStore();
+  return <Terminal key={ticker} ticker={ticker} period={period} />;
+}
+
+function Terminal({ticker,period}:{ticker:string; period:string}) {
   const { data, loading: stockLoading, error: stockError } = useStockData();
+
+  const feed = useIntraday(ticker);
+  const [view,setView] = useState({period, minutes:true});
+  const intraday = view.period === period && view.minutes;
 
   const [showSMA, setShowSMA] = useState(true);
   const [showVolume, setShowVolume] = useState(true);
   
   // Forecast State - Manual trigger only (not automatic)
   const [horizon, setHorizon] = useState("1d");
-  const [forecast, setForecast] = useState<any>(null);
+  const [forecast, setForecast] = useState<{
+    current_price:number; direction:string; move_pct:number; score:number; target_price:number;
+    target_time:string; forecast_target:string; market_status:string;
+  } | null>(null);
   const [forecastLoading, setForecastLoading] = useState(false);
 
   // Risk & Regime State
-  const [riskData, setRiskData] = useState<any>(null);
+  const [riskData, setRiskData] = useState<{
+    regime:string; portfolio:Record<string,string>[];
+    risk_metrics:{var_95:number; expected_return_pct:number; sharpe_ratio:number}
+  } | null>(null);
   const [riskLoading, setRiskLoading] = useState(false);
 
   // Reset forecast when stock changes (user must explicitly click predict for each stock)
@@ -57,7 +72,7 @@ export default function DashboardOverview() {
     setForecastLoading(true);
     try {
       const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/forecast?ticker=${ticker}&horizon=${horizon}`
+        `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/forecast?ticker=${encodeURIComponent(ticker)}&horizon=${horizon}`
       );
       if (res.ok) {
         const json = await res.json();
@@ -77,7 +92,7 @@ export default function DashboardOverview() {
       setRiskLoading(true);
       try {
         const res = await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/risk?ticker=${ticker}&period=${period}`
+          `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/risk?ticker=${encodeURIComponent(ticker)}&period=${period}`
         );
         if (res.ok) {
           const json = await res.json();
@@ -93,16 +108,16 @@ export default function DashboardOverview() {
     return () => { mounted = false; };
   }, [ticker, period]);
 
-  if (stockError) {
+  if (!stockLoading && !data.length && !feed.bars.length && feed.failed) {
     return (
       <div className="flex flex-col items-center justify-center h-96 text-rose-400 gap-3">
         <ShieldAlert className="w-8 h-8 text-rose-400" />
-        <p className="font-medium">Error loading market data: {stockError}</p>
+        <p className="font-medium">Error loading market data · {stockError || "No candles available"}</p>
       </div>
     );
   }
 
-  if (stockLoading || !data || data.length < 2) {
+  if (!feed.bars.length && !data.length) {
     return (
       <div className="flex items-center justify-center h-96">
         <div className="flex flex-col items-center gap-3">
@@ -113,13 +128,15 @@ export default function DashboardOverview() {
     );
   }
 
-  const latest = data[data.length - 1];
-  const previous = data[data.length - 2];
-  
-  const priceChange = latest.Close - previous.Close;
-  const pctChange = (priceChange / previous.Close) * 100;
-  
-  const closeHistory = data.slice(-20).map(d => d.Close);
+  const minutes = intraday && feed.bars.length > 0;
+  const chart = minutes ? feed.bars : data;
+  const lastMinute = feed.bars[feed.bars.length-1];
+  const latest = data[data.length-1] || lastMinute;
+  const price = lastMinute && lastMinute.Date.slice(0,10) >= latest.Date.slice(0,10) ? lastMinute : latest;
+  const previous = data[data.length-(latest.Date.slice(0,10) === price.Date.slice(0,10) ? 2 : 1)];
+  const priceChange = previous ? price.Close - previous.Close : 0;
+  const pctChange = previous ? (priceChange / previous.Close) * 100 : 0;
+  const closeHistory = (lastMinute ? feed.bars : data).slice(-20).map(d => d.Close);
   const rsiValue = latest.RSI || 50;
   const macdValue = latest.MACD || 0;
   const smaValue = latest.MA_20 || latest.Close;
@@ -133,7 +150,7 @@ export default function DashboardOverview() {
 
   // Risk Metrics
   const riskMetrics = riskData?.risk_metrics;
-  const regimeName = riskData?.regime || "Calculating...";
+  const regimeName = riskData?.regime || (riskLoading ? "Calculating..." : "Unavailable");
   const portfolioRec = riskData?.portfolio?.[0];
 
   return (
@@ -143,12 +160,12 @@ export default function DashboardOverview() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: Last Price */}
         <MetricCard 
-          title="Last Price" 
-          value={`₹${latest.Close.toFixed(2)}`}
+          title={price === lastMinute ? "Last 1m price" : "Daily close"}
+          value={`₹${price.Close.toFixed(2)}`}
           icon={priceChange >= 0 ? <ArrowUpRight className="w-4 h-4 text-emerald-400" /> : <ArrowDownRight className="w-4 h-4 text-rose-400" />}
           trend={priceChange >= 0 ? "up" : "down"}
-          trendValue={`${priceChange >= 0 ? '+' : ''}${pctChange.toFixed(2)}%`}
-          sparklineData={closeHistory}
+          trendValue={previous ? `${priceChange >= 0 ? '+' : ''}${pctChange.toFixed(2)}%` : undefined}
+          sparklineData={closeHistory.length > 1 ? closeHistory : undefined}
         />
 
         {/* Card 2: AI Predicted Signal */}
@@ -174,7 +191,7 @@ export default function DashboardOverview() {
             ) : (
               <div className="py-1">
                 <span className="text-sm font-mono text-secondary block font-semibold">Awaiting Prediction</span>
-                <span className="text-[11px] text-secondary/60">Click 'Run Prediction' below</span>
+                <span className="text-[11px] text-secondary/60">Select Run Prediction below</span>
               </div>
             )}
           </div>
@@ -215,7 +232,7 @@ export default function DashboardOverview() {
             </div>
             <div className="text-xs text-secondary mt-1 font-mono flex items-center justify-between">
               <span>VaR 95%: <b className="text-foreground">{riskMetrics?.var_95 ? `${(riskMetrics.var_95 * 100).toFixed(2)}%` : '---'}</b></span>
-              <span className="text-primary font-semibold">{portfolioRec?.Signal || 'HOLD'}</span>
+              <span className="text-primary font-semibold">{portfolioRec?.Signal || '—'}</span>
             </div>
           </div>
         </div>
@@ -255,7 +272,22 @@ export default function DashboardOverview() {
             </div>
           </div>
           
-          <ChartPanel data={data} showSMA={showSMA} showVolume={showVolume} />
+          <div className="flex flex-wrap gap-3 items-center justify-between">
+            <div className="inline-flex rounded-lg border border-border bg-background p-1 text-xs font-mono">
+              {[true,false].map(mode => <button key={String(mode)} aria-pressed={intraday === mode}
+                onClick={() => setView({period, minutes:mode})}
+                className={"rounded-md px-3 py-1.5 " + (intraday === mode ? "bg-primary/15 text-primary" : "text-secondary")}>
+                {mode ? "1 min" : "Daily · " + period}
+              </button>)}
+            </div>
+            <span className={"text-xs font-mono " + (feed.delayed && intraday ? "text-amber-300" : "text-secondary")}>
+              {intraday ? feed.label : "Daily candles · " + (data[data.length-1]?.Date || "Waiting for history")}
+            </span>
+          </div>
+          {intraday && !minutes && data.length > 0 && <p className="text-xs text-secondary">Showing daily history until minute candles are available.</p>}
+          {chart.length > 0 ? <ChartPanel key={ticker + (minutes ? "minute" : period)} intraday={minutes}
+            data={chart} showSMA={showSMA} showVolume={showVolume} /> :
+            <p className="text-secondary p-8">{stockLoading ? "Loading history…" : "Daily history unavailable"}</p>}
         </div>
 
         {/* AI Predictive Intelligence Panel (4 cols) */}
@@ -269,7 +301,7 @@ export default function DashboardOverview() {
                 </h3>
               </div>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
-                Focal Loss γ=2.0
+                LSTM
               </span>
             </div>
 
@@ -340,8 +372,8 @@ export default function DashboardOverview() {
                 {/* Projection Details */}
                 <div className="mt-3.5 space-y-1.5 text-xs font-mono">
                   <div className="flex justify-between py-1.5 border-b border-border/40">
-                    <span className="text-secondary">Current Base</span>
-                    <span className="text-foreground font-semibold">₹{latest.Close.toFixed(2)}</span>
+                    <span className="text-secondary">Forecast base</span>
+                    <span className="text-foreground font-semibold">₹{forecast.current_price?.toFixed(2) ?? "—"}</span>
                   </div>
                   <div className="flex justify-between py-1.5 border-b border-border/40">
                     <span className="text-secondary">Projected Move</span>
@@ -350,7 +382,7 @@ export default function DashboardOverview() {
                     </span>
                   </div>
                   <div className="flex justify-between py-1.5 border-b border-border/40">
-                    <span className="text-secondary">Certainty Probability</span>
+                    <span className="text-secondary">Direction score</span>
                     <span className="text-primary font-bold">{confidencePct.toFixed(2)}%</span>
                   </div>
                   <div className="flex justify-between py-1.5">
@@ -366,7 +398,7 @@ export default function DashboardOverview() {
                 </div>
                 <div className="text-xs font-semibold text-foreground">Awaiting Trigger</div>
                 <p className="text-[11px] text-secondary leading-relaxed max-w-xs">
-                  Choose a horizon above and click <b>'Run Prediction & Analysis'</b> to execute the 64-unit RAG-LSTM model.
+                  Choose a horizon above and click <b>Run Prediction &amp; Analysis</b> to request a forecast.
                 </p>
               </div>
             )}
@@ -403,7 +435,7 @@ export default function DashboardOverview() {
               portfolioRec?.Signal === "Sell" ? "bg-rose-500/10 text-rose-400 border border-rose-500/20" :
               "bg-amber-500/10 text-amber-300 border border-amber-500/20"
             }`}>
-              Recommendation: {portfolioRec?.Signal || "Hold"}
+              Recommendation: {portfolioRec?.Signal || "—"}
             </span>
           </div>
 
@@ -431,13 +463,14 @@ export default function DashboardOverview() {
             <div className="p-3 bg-surface-raised/60 rounded-lg border border-border/60">
               <div className="text-[10px] font-mono uppercase text-secondary">Allocation</div>
               <div className="text-base font-bold font-mono text-primary mt-1">
-                {portfolioRec?.['Weight Allocation'] || '10.0%'}
+                {portfolioRec?.['Weight Allocation'] || '—'}
               </div>
             </div>
           </div>
         </div>
 
         {/* Technical Momentum & Indicators */}
+        {data.length ? (
         <div className="glass-card p-5 space-y-4">
           <div className="flex justify-between items-center border-b border-border/80 pb-3">
             <div className="flex items-center gap-2">
@@ -488,6 +521,7 @@ export default function DashboardOverview() {
             </div>
           </div>
         </div>
+        ) : <p className="text-secondary p-6">{stockLoading ? "Loading daily indicators…" : "Daily indicators unavailable"}</p>}
 
       </div>
 

@@ -66,7 +66,7 @@ export function Header() {
             <div className="flex items-center gap-2 mt-1">
               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                NSE Equity
+                {ticker.endsWith(".BO") ? "BSE" : "NSE"} Equity
               </span>
               <span className="text-secondary/40 text-xs">·</span>
               <span className="text-xs text-secondary font-mono">

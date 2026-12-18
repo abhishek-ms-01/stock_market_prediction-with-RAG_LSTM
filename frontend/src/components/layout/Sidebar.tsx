@@ -106,8 +106,8 @@ export function Sidebar() {
             <div className="flex items-center justify-between text-xs mb-1.5">
               <span className="text-secondary font-mono">Feed</span>
               <span className="flex items-center gap-1.5 text-emerald-400 font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                0-Delay Live
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 "></span>
+                NSE / BSE
               </span>
             </div>
             <div className="text-[11px] text-secondary/70 font-mono flex justify-between">

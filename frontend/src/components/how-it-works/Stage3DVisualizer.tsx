@@ -96,7 +96,7 @@ export function Stage3DVisualizer({ step, stockLabel }: Stage3DVisualizerProps) 
 
       {/* Subtle 3D hint badge */}
       <div className="absolute bottom-3 right-3 text-[10px] font-mono text-secondary/60 bg-black/40 px-2.5 py-1 rounded-full border border-white/5 pointer-events-none">
-        Move cursor to tilt 3D view
+        Example data · Move cursor to tilt
       </div>
     </div>
   );
@@ -127,7 +127,7 @@ function Scene1GatherClues({ stockLabel }: { stockLabel: string }) {
         >
           <div className="flex items-center gap-2 text-xs font-semibold text-primary mb-3">
             <BarChart3 className="w-4 h-4" />
-            <span>1. Live Prices</span>
+            <span>1. Price candles</span>
           </div>
           <div className="flex items-end gap-1.5 h-20 px-1">
             {bars.map((h, i) => (
@@ -143,7 +143,7 @@ function Scene1GatherClues({ stockLabel }: { stockLabel: string }) {
             ))}
           </div>
           <div className="mt-2 text-[11px] text-secondary truncate">
-            {stockLabel} daily & live ticks
+            {stockLabel} · 5 min
           </div>
         </motion.div>
 
@@ -156,7 +156,7 @@ function Scene1GatherClues({ stockLabel }: { stockLabel: string }) {
         >
           <div className="flex items-center gap-2 text-xs font-semibold text-amber-400 mb-2">
             <Newspaper className="w-4 h-4" />
-            <span>2. Breaking News</span>
+            <span>2. News headlines</span>
           </div>
           <div className="space-y-2">
             {[
@@ -216,8 +216,8 @@ function Scene2ReadMood({ stockLabel }: { stockLabel: string }) {
     },
     {
       text: "Old market rumor from 2 days ago",
-      age: "48 hours ago (Faded out)",
-      mood: "Ignored (0.02)",
+      age: "48 hours ago",
+      mood: "Neutral (+0.02)",
       color: "border-white/10 bg-white/5 text-secondary",
       opacity: 0.45,
       scale: 0.92,
@@ -269,15 +269,15 @@ function Scene2ReadMood({ stockLabel }: { stockLabel: string }) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* STEP 3: 5-Day Pattern Window (Stacked 3D Layers)                           */
+/* STEP 3: Five-candle Pattern Window (Stacked 3D Layers)                           */
 /* -------------------------------------------------------------------------- */
 function Scene3MemoryWindow() {
   const days = [
-    { day: "Day 1 (4 days ago)", trend: "+0.4%", vol: "Normal", mood: "Calm" },
-    { day: "Day 2 (3 days ago)", trend: "-0.2%", vol: "Low", mood: "Neutral" },
-    { day: "Day 3 (2 days ago)", trend: "+1.1%", vol: "Rising", mood: "Positive" },
-    { day: "Day 4 (Yesterday)", trend: "+0.8%", vol: "High", mood: "Positive" },
-    { day: "Day 5 (Today)", trend: "+1.5%", vol: "Surge", mood: "Bullish" },
+    { day: "09:35", trend: "+0.4%", vol: "Normal", mood: "Same news" },
+    { day: "09:40", trend: "-0.2%", vol: "Low", mood: "Same news" },
+    { day: "09:45", trend: "+1.1%", vol: "Rising", mood: "Same news" },
+    { day: "09:50", trend: "+0.8%", vol: "High", mood: "Same news" },
+    { day: "09:55", trend: "+1.5%", vol: "Surge", mood: "Same news" },
   ];
 
   return (
@@ -290,7 +290,7 @@ function Scene3MemoryWindow() {
       className="w-full max-w-md flex flex-col items-center"
     >
       <div className="text-xs font-semibold text-primary mb-3 flex items-center gap-2">
-        <span>5-Day Rolling Memory Stack</span>
+        <span>Five-candle Rolling Memory Stack</span>
       </div>
 
       <div className="w-full space-y-2" style={{ transformStyle: "preserve-3d" }}>
@@ -420,7 +420,7 @@ function Scene4AIBrain() {
         <div className="text-xl font-bold text-emerald-400 flex items-center justify-center gap-1 mt-1">
           <TrendingUp className="w-5 h-5" /> UP
         </div>
-        <div className="text-xs font-mono text-foreground mt-1">74% Score</div>
+        <div className="text-xs font-mono text-foreground mt-1">Score 0.74</div>
       </motion.div>
     </motion.div>
   );
@@ -448,7 +448,7 @@ function Scene5SafetyAnswer({ stockLabel }: { stockLabel: string }) {
       >
         <div className="flex items-center justify-between mb-4">
           <div>
-            <div className="text-[11px] font-mono text-secondary uppercase">Final Prediction</div>
+            <div className="text-[11px] font-mono text-secondary uppercase">Example · 30 min</div>
             <div className="text-lg font-bold text-foreground">{stockLabel}</div>
           </div>
           <motion.div
@@ -456,25 +456,25 @@ function Scene5SafetyAnswer({ stockLabel }: { stockLabel: string }) {
             transition={{ duration: 2, repeat: Infinity }}
             className="px-4 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400 text-emerald-400 font-bold text-sm flex items-center gap-1.5"
           >
-            <CheckCircle2 className="w-4 h-4" /> BUY SIGNAL
+            <CheckCircle2 className="w-4 h-4" /> Correct ↑
           </motion.div>
         </div>
 
         <div className="grid grid-cols-3 gap-2 text-center">
           <div className="p-2.5 rounded-xl bg-white/5 border border-white/10">
             <div className="text-[10px] text-secondary">Current</div>
-            <div className="text-sm font-mono font-bold text-foreground mt-0.5">₹2,850</div>
+            <div className="text-sm font-mono font-bold text-foreground mt-0.5">₹100</div>
           </div>
           <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-400/30">
             <div className="text-[10px] text-emerald-300">Target</div>
             <div className="text-sm font-mono font-bold text-emerald-400 mt-0.5 flex items-center justify-center gap-1">
-              ₹2,910 <ArrowRight className="w-3 h-3" />
+              ₹102 <ArrowRight className="w-3 h-3" />
             </div>
           </div>
           <div className="p-2.5 rounded-xl bg-white/5 border border-white/10">
-            <div className="text-[10px] text-secondary">Risk Shield</div>
+            <div className="text-[10px] text-secondary">Actual</div>
             <div className="text-sm font-mono font-bold text-cyan-300 mt-0.5 flex items-center justify-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5" /> Low
+              <ShieldCheck className="w-3.5 h-3.5" /> ₹101
             </div>
           </div>
         </div>
