@@ -1,0 +1,19 @@
+{
+  "updated": null,
+  "watchlist": [
+    "ADANIENT.BO",
+    "BAJFINANCE.NS",
+    "BHEL.BO",
+    "BRITANNIA.NS",
+    "HDFCBANK.NS",
+    "VEDL.BO"
+  ],
+  "horizons": [
+    5,
+    15,
+    30,
+    60
+  ],
+  "warnings": {},
+  "months": []
+}
