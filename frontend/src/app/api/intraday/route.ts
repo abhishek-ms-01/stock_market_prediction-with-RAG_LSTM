@@ -54,7 +54,14 @@ export async function GET(request: NextRequest) {
   if (!/^[A-Z0-9&.-]{1,25}\.(NS|BO)$/.test(ticker)) {
     return NextResponse.json({error: "Choose an NSE or BSE symbol"}, {status: 400});
   }
-  const results = await Promise.allSettled([upstox(ticker), yahoo(ticker)]);
+  // A candle from the current minute cannot be beaten by a later minute yet.
+  // Otherwise wait for both sources so a fast but stale feed cannot win.
+  const requests = [upstox(ticker), yahoo(ticker)];
+  const first = await Promise.any(requests).catch(() => null);
+  if (first && Date.parse(first.bars[first.bars.length-1].Date) === Math.floor(Date.now()/60000)*60000) {
+    return NextResponse.json(first,{headers:{"Cache-Control":"public, s-maxage=5"}});
+  }
+  const results = await Promise.allSettled(requests);
   const feeds = results.flatMap(r => r.status === "fulfilled" ? [r.value] : []);
   feeds.sort((a,b) => b.bars[b.bars.length-1].Date.localeCompare(a.bars[a.bars.length-1].Date));
   if (!feeds.length) return NextResponse.json({error: "No candles available"}, {status: 503});

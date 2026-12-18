@@ -130,17 +130,6 @@ export default function LandingPage() {
           <div className="flex items-center gap-2"><Zap className="w-4 h-4" /> FAISS Vector DB</div>
           <div className="flex items-center gap-2"><Zap className="w-4 h-4" /> FastAPI + Next.js 14</div>
         </motion.div>
-        {/* Floating Chatbot Button */}
-        <motion.div 
-          initial={{ opacity: 0, scale: 0.8 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: 1.5, duration: 0.5 }}
-          className="fixed bottom-8 right-8 z-50"
-        >
-          <Link href="/dashboard/ai-chat" className="flex items-center justify-center w-14 h-14 bg-primary text-background rounded-full shadow-[0_0_20px_rgba(0,242,254,0.5)] hover:scale-110 hover:shadow-[0_0_30px_rgba(0,242,254,0.8)] transition-all duration-300">
-            <MessagesSquare className="w-6 h-6" />
-          </Link>
-        </motion.div>
       </div>
     </div>
   );

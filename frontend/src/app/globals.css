@@ -47,3 +47,13 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #334155; 
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .pip-launcher .pip-float { animation: pip-hover 4s ease-in-out infinite; }
+  .pip-eyes { transform-origin: 48px 42px; animation: pip-blink 5.2s infinite; }
+  .pip-hand { transform-origin: 75px 74px; }
+  .pip-launcher:is(:hover,:focus-visible) .pip-hand { animation: pip-wave .48s ease-in-out 3; }
+  @keyframes pip-hover { 50% { transform: translateY(-4px); } }
+  @keyframes pip-blink { 0%, 90%, 94%, 100% { transform: scaleY(1); } 92% { transform: scaleY(.1); } }
+  @keyframes pip-wave { 50% { transform: rotate(-28deg); } }
+}

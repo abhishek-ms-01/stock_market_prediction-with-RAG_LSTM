@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Outfit, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
+import Companion from "@/components/assistant/Companion";
 
 const outfit = Outfit({
   subsets: ["latin"],
@@ -36,6 +37,7 @@ export default function RootLayout({
         className={`${outfit.variable} ${jetbrainsMono.variable} ${spaceGrotesk.variable} font-sans antialiased bg-background text-foreground tracking-tight`}
       >
         {children}
+        <Companion/>
       </body>
     </html>
   );
