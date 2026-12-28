@@ -1,3 +1,4 @@
+import { thresholdStudy } from "./thresholds";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import path from "node:path";
@@ -69,6 +70,7 @@ export async function GET(request: NextRequest) {
       }
       records = month ? await read<RecordRow[]>(month, ref) : [];
     }
+    const study = simulated ? thresholdStudy(meta.days ?? []) : undefined;
     const symbols = new Set(meta.watchlist);
     let total = 0, scored = 0, hits = 0, errors = 0;
     let previousHits = 0, previousError = 0, active = 0, selectedHits = 0;
@@ -97,6 +99,7 @@ export async function GET(request: NextRequest) {
         }
       }
       if (correct !== null && error !== null) {
+        if (confidence !== undefined) study?.add(origin, confidence, correct);
         scored++;
         hits += correct;
         errors += error;
@@ -108,6 +111,7 @@ export async function GET(request: NextRequest) {
     }
     return NextResponse.json({
       ...meta, source: simulated ? "backtest" : "live", revision:ref, month, rows, symbols: Array.from(symbols).sort(), page_size: 25,
+      thresholds: study?.results(),
       comparison: simulated && scored ? {
         previous: previousHits*100/scored, previousError: previousError/scored,
         up: up*100/scored, down: down*100/scored, momentum: momentum*100/scored, reversal: reversal*100/scored,

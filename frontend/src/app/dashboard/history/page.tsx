@@ -9,7 +9,12 @@ type Forecast = {
   base: number; predicted: number; actual: number | null; correct: number | null;
   error: number | null; previous?: number; signal?: string; confidence?: number;
 };
+type Threshold = {
+  minimum: number; count: number; hits: number; sessions: number;
+  recentCount: number; recentHits: number;
+};
 type HistoryData = {
+  thresholds?: Threshold[];
   updated?: string | null; days?: string[]; months?: string[]; month?: string;
   rows: Forecast[]; symbols: string[]; horizons: number[]; watchlist: string[];
   state?: "checked" | "waiting" | "running" | "closed" | "handoff" | "failed";
@@ -24,6 +29,49 @@ type HistoryData = {
 const money = (price: number | null) => price === null ? "—" : price.toFixed(2);
 const percent = (value: number | null) => value === null ? "—" : value.toFixed(2) + "%";
 const control = "rounded-lg border border-border bg-surface px-3 py-2 text-sm disabled:opacity-40 hover:border-primary/60";
+
+function ThresholdPanel({levels, total, day}: {levels: Threshold[]; total: number; day: string}) {
+  const [expanded, setExpanded] = useState(false);
+  const summary = [55, 60, 65, 70, 71, 72, 73, 74, 75, 80];
+  const ratio = (hits: number, count: number) => count
+    ? percent(100 * hits / count) + " (" + hits.toLocaleString() + "/" + count.toLocaleString() + ")"
+    : "No signals";
+  return <section className="rounded-xl border border-border bg-surface overflow-hidden text-sm">
+    <div className="p-4 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">High-confidence forecasts · exploratory</h2>
+        <button className={control} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? "Show summary" : "Show all 26 thresholds"}
+        </button>
+      </div>
+      <p className="text-secondary">Each row includes every matching forecast at or above the minimum model score.
+        Coverage is the share of {total.toLocaleString()} scored forecasts retained. The live cutoff stays at 55%.</p>
+      <p className="text-amber-300">Small samples and overlapping forecasts can exaggerate accuracy.
+        {day ? " Clear the trading day filter to compare periods." :
+          " Check whether results repeat in the final 10 sessions. No signals means accuracy could not be measured."}</p>
+    </div>
+    <div className="overflow-x-auto">
+      <table className="w-full text-right whitespace-nowrap tabular-nums">
+        <thead className="text-secondary bg-surface-raised">
+          <tr>{["Min score", "Accuracy (correct/total)", "Coverage", "Days with signals",
+            ...(day ? [] : ["First 20 days", "Final 10 days"])].map(name =>
+              <th key={name} className="p-3 font-medium first:text-left">{name}</th>)}</tr>
+        </thead>
+        <tbody>{levels.filter(l => expanded || summary.includes(l.minimum)).map(l =>
+          <tr key={l.minimum} className="border-t border-border hover:bg-surface-raised/50">
+            <th scope="row" className="p-3 text-left font-medium">{l.minimum}%</th>
+            <td className="p-3">{ratio(l.hits, l.count)}</td>
+            <td className="p-3">{(100*l.count/total).toFixed(3)}%</td>
+            <td className="p-3">{l.sessions}</td>
+            {!day && <>
+              <td className="p-3">{ratio(l.hits-l.recentHits, l.count-l.recentCount)}</td>
+              <td className="p-3">{ratio(l.recentHits, l.recentCount)}</td>
+            </>}
+          </tr>)}</tbody>
+      </table>
+    </div>
+  </section>;
+}
 
 function WorkerStatus({data}:{data:HistoryData}) {
   const now = Date.now();
@@ -175,6 +223,8 @@ function Results({backtest}: {backtest: boolean}) {
             ({percent(comparison.coverage)} of forecasts) scored {percent(comparison.selected)} accuracy.
             Scores are uncalibrated.</p>
         </section>}
+        {backtest && data.thresholds && stats.scored > 0 &&
+          <ThresholdPanel levels={data.thresholds} total={stats.scored} day={day} />}
         <section className="rounded-xl bg-surface border border-border overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-right text-sm whitespace-nowrap">
