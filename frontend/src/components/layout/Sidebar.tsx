@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { 
   LineChart, 
   History,
+  BarChart3,
   Workflow, 
   MessageSquare,
   ChevronLeft,
@@ -31,6 +32,7 @@ export function Sidebar() {
   const navItems = [
     { name: "Terminal", href: "/dashboard", icon: LineChart },
     { name: "History", href: "/dashboard/history", icon: History },
+    { name: "Benchmark", href: "/dashboard/benchmark", icon: BarChart3 },
     { name: "How It Works", href: "/dashboard/how-it-works", icon: Workflow },
     { name: "AI Assistant", href: "/dashboard/ai-chat", icon: MessageSquare },
   ];
