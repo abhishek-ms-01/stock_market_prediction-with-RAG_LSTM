@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { regularSession } from "@/hooks/useIntraday";
 import { Clock, ChevronLeft, ChevronRight } from "lucide-react";
 
 type Forecast = {
@@ -11,13 +12,46 @@ type Forecast = {
 type HistoryData = {
   updated?: string | null; months?: string[]; month?: string;
   rows: Forecast[]; symbols: string[]; horizons: number[]; watchlist: string[];
-  page_size: number; enabled: boolean; market_open: boolean; warnings: Record<string,string>;
+  state?: "checked" | "waiting" | "running" | "closed" | "handoff" | "failed";
+  run_id?: string; today?: number; latest?: string | null;
+  page_size: number; warnings: Record<string,string>;
   stats: { total: number; scored: number; accuracy: number | null; mape: number | null };
 };
 
 const money = (price: number | null) => price === null ? "—" : price.toFixed(2);
 const percent = (value: number | null) => value === null ? "—" : value.toFixed(2) + "%";
 const control = "rounded-lg border border-border bg-surface px-3 py-2 text-sm disabled:opacity-40 hover:border-primary/60";
+
+function WorkerStatus({data}:{data:HistoryData}) {
+  const now = Date.now();
+  const open = regularSession(now);
+  const today = new Date(now + 330*60000).toISOString().slice(0,10);
+  const current = data.updated?.startsWith(today);
+  const stale = !data.updated || now-Date.parse(data.updated)>12*60000;
+  const recent = data.latest && now-Date.parse(data.latest)<12*60000;
+  const failed = current && data.state === "failed";
+  let note = "Market closed · The first eligible forecast is at 09:20 IST on a trading day.";
+  if (failed) note = "The worker finished without saving forecasts. Check the run log.";
+  else if (open) {
+    if (stale) note = "Worker update overdue. No recent checkpoint has reached History.";
+    else if (data.state === "handoff") note = "Handing over to the next cloud worker.";
+    else if (data.state !== "running") note = "Market open · Awaiting a collection checkpoint.";
+    else if (!recent) note = "Worker connected · Waiting for fresh, completed five-minute candles.";
+    else note = "Collecting forecasts · Last forecast origin " + data.latest?.slice(11,16) + " IST.";
+  } else if (current && data.state === "waiting" && now < Date.parse(today+"T09:15:00+05:30")) {
+    note = "Worker ready · Market opens at 09:15 IST. First forecasts are due after the 09:20 candle closes.";
+  } else if (current && data.state === "checked") {
+    note = "Feed check completed · No predictions are made during a diagnostic check.";
+  }
+  const url = "https://github.com/abhishek-ms-01/stock_market_prediction-with-RAG_LSTM/actions/";
+  return <div role="status" className="rounded-xl border border-border bg-surface p-4 flex flex-wrap items-center gap-3 justify-between text-sm">
+    <div>
+      <p className={failed || (open && stale) ? "text-amber-300" : "text-foreground"}>{note}</p>
+      <p className="text-xs text-secondary mt-1">Today · {current ? data.today ?? 0 : 0} forecasts published across all symbols and horizons</p>
+    </div>
+    <a className="text-primary hover:underline" href={url + (data.run_id ? "runs/"+data.run_id : "workflows/market.yml")} target="_blank" rel="noreferrer">Worker log ↗</a>
+  </div>;
+}
 
 export default function HistoryPage() {
   const [month, setMonth] = useState("");
@@ -63,12 +97,13 @@ export default function HistoryPage() {
         </div>
         {data && <span className="flex items-center gap-2 text-sm text-secondary">
           <Clock size={16} className="text-primary" />
-          {data.updated ? "Cloud update · " + data.updated.slice(0, 16).replace("T", " ") + " IST" : "Cloud · Awaiting first session"}
+          {data.updated ? "Cloud update · " + data.updated.slice(0, 16).replace("T", " ") + " IST" : "No worker update received"}
         </span>}
       </div>
       {failed && <p role="alert" className="text-warning">History unavailable. Retrying in 30 seconds.</p>}
       {!data && !failed && <p className="text-secondary">Loading history…</p>}
       {data && stats && <>
+        <WorkerStatus data={data}/>
         <div className="flex flex-wrap gap-3 items-center">
           {!!data.months?.length && <select className={control} aria-label="Month" value={month || data.month} onChange={e => { setMonth(e.target.value); setTicker(""); setPage(1); }}>
             {data.months.map(m => <option key={m}>{m}</option>)}
@@ -119,8 +154,8 @@ export default function HistoryPage() {
             </table>
           </div>
           {!stats.total && <div className="p-10 text-center">
-            <p className="font-semibold">No forecasts yet</p>
-            <p className="text-secondary text-sm mt-2">Tracking uses completed five-minute candles from 09:20 IST during regular NSE and BSE sessions.</p>
+            <p className="font-semibold">{ticker || minutes || month ? "No forecasts match these filters" : "No forecasts published yet"}</p>
+            <p className="text-secondary text-sm mt-2">Only automated forecasts are recorded. Manual terminal predictions and broker orders do not appear here.</p>
           </div>}
           {pages > 1 && <div className="flex justify-end gap-3 items-center border-t border-border p-3 text-sm">
             <button aria-label="Previous page" className={control} disabled={page===1} onClick={() => setPage(page-1)}><ChevronLeft size={16}/></button>

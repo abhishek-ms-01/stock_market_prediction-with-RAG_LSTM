@@ -7,8 +7,8 @@ type Index = {
   horizons: number[]; warnings: Record<string, string>;
 };
 
-async function read<T>(file: string): Promise<T> {
-  const response = await fetch(baseURL + file + ".json", { cache: "no-store", signal: AbortSignal.timeout(8000) });
+async function read<T>(file: string, version: string): Promise<T> {
+  const response = await fetch(baseURL + file + ".json?v=" + encodeURIComponent(version), { cache: "no-store", signal: AbortSignal.timeout(8000) });
   if (!response.ok) throw new Error("History snapshot unavailable");
   return response.json();
 }
@@ -19,12 +19,12 @@ export async function GET(request: NextRequest) {
     const ticker = params.get("ticker");
     const minutes = Number(params.get("minutes"));
     const page = Math.max(1, Number(params.get("page")) || 1);
-    const meta = await read<Index>("index");
+    const meta = await read<Index>("index", String(Math.floor(Date.now()/60000)));
     const month = params.get("month") || meta.months[0];
     if (month && (!/^\d{4}-\d{2}$/.test(month) || !meta.months.includes(month))) {
       return NextResponse.json({ error: "Unknown month" }, { status: 400 });
     }
-    const records = month ? await read<RecordRow[]>(month) : [];
+    const records = month ? await read<RecordRow[]>(month, meta.updated || "initial") : [];
     const symbols = new Set(meta.watchlist);
     let total = 0, scored = 0, hits = 0, errors = 0;
     const rows = [];

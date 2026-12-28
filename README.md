@@ -179,7 +179,9 @@ The application will be running at `http://localhost:3000`.
 
 ### Cloud schedule
 
-The Market forecasts GitHub Actions workflow starts two weekday runners ahead of the morning and afternoon shifts. Each waits for its window in Asia/Kolkata (09:15–12:35 and 12:35–15:30), skips XNSE holidays, and saves its work every cycle. The workflow uses the repository token to write only forecast records and status to the orphan forecast-data branch. The verify dispatch tests the model, restores history and checks Git access without generating forecasts. GitHub scheduling is best effort. Inspect Actions for missed shifts and re-enable scheduled runs if GitHub disables them after inactivity.
+The Market forecasts GitHub Actions workflow uses redundant starts to tolerate late scheduling. A single writer chooses its remaining window from the actual Asia/Kolkata clock. Two sequential jobs hand over near 11:17 IST and stop at 15:30. Before 09:15 workers wait without issuing forecasts. Weekends and XNSE closures are skipped. Regular storage checkpoints on the forecast-data branch include worker state and the latest forecast origin. A green workflow alone does not establish data coverage.
+
+Use the auto dispatch to collect the current session. Verify reads completed candles and publishes a diagnostic status without adding predictions. GitHub scheduling remains best effort. Inspect the History worker link if updates are overdue. A worker with more than ten minutes of collection time fails if it issues no forecasts. Yahoo supplies the primary five-minute data, with Upstox as a fallback for unavailable or late bars. This system records predictions only and never submits orders.
 
 The default sample includes three NSE and three BSE listings from six different terminal companies. A date-seeded draw keeps it stable across restarts. A missing or stale feed is skipped. Each five-minute close from 09:20 uses the intraday LSTM and sentiment logic. The 5, 15, 30 and 60 minute predictions share one model score with volatility scaled by the square root of time. Manual terminal requests do not enter this history.
 
