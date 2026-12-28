@@ -17,8 +17,6 @@ try:
 except ImportError:
     FAISS_AVAILABLE = False
 
-from rag.financial_graph import FinancialKnowledgeGraph
-from data_ingestion.multi_source_fusion import get_source_credibility
 
 class TimeAwareFinancialRAG:
     """
@@ -35,7 +33,7 @@ class TimeAwareFinancialRAG:
         self.data_path = data_path
         self.model_name = model_name
         self.df = None
-        self.kg = FinancialKnowledgeGraph()
+        self.kg = None
         self.is_indexed = False
 
         self.st_model = None
@@ -101,6 +99,9 @@ class TimeAwareFinancialRAG:
         # Knowledge Graph Query Expansion
         expanded_query = query.strip()
         if ticker:
+            if self.kg is None:
+                from rag.financial_graph import FinancialKnowledgeGraph
+                self.kg = FinancialKnowledgeGraph()
             graph_nodes = self.kg.get_connected_entities(ticker)
             if graph_nodes:
                 expanded_query += " " + " ".join(graph_nodes)
@@ -110,11 +111,13 @@ class TimeAwareFinancialRAG:
         if target_date is not None:
             cutoff_date = pd.to_datetime(target_date, errors='coerce', utc=True)
 
-        if cutoff_date is not None and not pd.isna(cutoff_date) and 'parsed_date' in self.df.columns:
+        if target_date is not None:
+            if pd.isna(cutoff_date) or 'parsed_date' not in self.df.columns:
+                return []
             valid_mask = self.df['parsed_date'].notna() & (self.df['parsed_date'] <= cutoff_date)
             valid_indices = self.df.index[valid_mask].tolist()
             if not valid_indices:
-                valid_indices = self.df.index.tolist()
+                return []
         else:
             valid_indices = self.df.index.tolist()
 
@@ -123,7 +126,7 @@ class TimeAwareFinancialRAG:
                 q_emb = self.st_model.encode([expanded_query], convert_to_numpy=True).astype(np.float32)
                 faiss.normalize_L2(q_emb)
 
-                k_search = min(len(valid_indices), max(top_k * 5, 20))
+                k_search = len(self.df) if target_date is not None else min(len(valid_indices), max(top_k * 5, 20))
                 distances, indices = self.faiss_index.search(q_emb, k_search)
 
                 results = []
@@ -132,6 +135,7 @@ class TimeAwareFinancialRAG:
                     if idx in valid_set:
                         row = self.df.iloc[idx]
                         src = str(row.get("source", "Yahoo Finance"))
+                        from data_ingestion.multi_source_fusion import get_source_credibility
                         cred_score = get_source_credibility(src)
                         
                         # Credibility-Weighted Hybrid Similarity = Cosine Similarity * Credibility Score

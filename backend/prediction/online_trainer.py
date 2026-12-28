@@ -106,7 +106,8 @@ class DynamicLSTMOnlineTrainer:
         df['MACD'] = ema12 - ema26
 
         # Target: 1 if Next Day Return > 0 else 0
-        df['Target'] = (df['Close'].shift(-1) > df['Close']).astype(int)
+        next_close = df['Close'].shift(-1)
+        df['Target'] = (next_close > df['Close']).astype(float).where(next_close.notna())
 
         # Live Breaking News Sentiment Integration with Credibility & Time Decay
         ticker_clean = ticker.replace(".NS", "").replace(".BO", "")
@@ -115,7 +116,8 @@ class DynamicLSTMOnlineTrainer:
         weighted_sentiment = compute_weighted_composite_sentiment(df_live_news)
         avg_sentiment = float(df_live_news['sentiment'].mean()) if not df_live_news.empty and 'sentiment' in df_live_news.columns else 0.0
             
-        df['Sentiment'] = weighted_sentiment
+        # Today's news cannot describe past training rows.
+        df['Sentiment'] = 0.0
         df['Momentum_Factor'] = (df['Return'] > 0).astype(float)
 
         # Feature Set
@@ -125,7 +127,7 @@ class DynamicLSTMOnlineTrainer:
             'Sentiment'
         ]
         
-        df.dropna(subset=features, inplace=True)
+        df.dropna(subset=features + ['Target'], inplace=True)
         if len(df) < 10:
             raise ValueError(f"Insufficient historical data after feature engineering for {ticker}.")
 

@@ -49,8 +49,7 @@ def engineer_features(df):
     if 'Volatility' not in df.columns:
         df['Volatility'] = df['Return'].rolling(10).std()
 
-    if 'Momentum_Factor' not in df.columns:
-        df['Momentum_Factor'] = df['Return'].apply(lambda x: 1 if x > 0 else 0)
+    df['Momentum_Factor'] = (df.Close.diff() > 0).astype(int)
 
     return df
 

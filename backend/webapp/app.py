@@ -1092,10 +1092,13 @@ with tab_forecast:
     # Model Stats
     st.markdown("<hr class='divider'>", unsafe_allow_html=True)
     st.markdown('<div class="sec-title">📐 Model Performance</div>', unsafe_allow_html=True)
+    report = pd.read_csv(os.path.join(os.path.dirname(__file__), "../outputs/evaluation_results.csv"))
+    hybrid = report.loc[report["Model Variant"] == "Hybrid Time-Aware RAG-LSTM"].iloc[0]
+    st.caption("RELIANCE.NS · 2023 chronological daily benchmark")
     m1, m2, m3 = st.columns(3, gap="medium")
-    with m1: st.metric("Test Accuracy", "87.50%", "20% Held-Out Set")
-    with m2: st.metric("Training Epochs", "40", "Adam lr=0.005")
-    with m3: st.metric("Features", "16", "RAG + Technical Hybrid")
+    with m1: st.metric("Test Accuracy", f"{hybrid['Accuracy']:.2%}")
+    with m2: st.metric("Selected epoch", int(hybrid["Best epoch"]))
+    with m3: st.metric("Features", int(hybrid["Features Count"]))
 
     with st.expander("❓ How to Verify Predictions"):
         st.markdown("""

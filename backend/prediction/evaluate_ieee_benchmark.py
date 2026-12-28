@@ -31,8 +31,7 @@ random.seed(14)
 tf.random.set_seed(14)
 
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import MinMaxScaler
+from prediction.daily import prepare, LOOKBACK
 from sklearn.metrics import (
     accuracy_score,
     precision_score,
@@ -77,24 +76,10 @@ def run_ieee_benchmark_suite():
     all_features = tech_feats + sent_feats + event_feats + regime_feats + rag_feats
     avail_features = [f for f in all_features if f in df.columns]
 
-    X_df = df[avail_features]
-    y_series = df['Target']
-
-    scaler = MinMaxScaler()
-    X_scaled = scaler.fit_transform(X_df)
-
-    seq_len = 5
-    X_seq, y_seq = [], []
-    for i in range(len(X_scaled) - seq_len + 1):
-        X_seq.append(X_scaled[i:i+seq_len])
-        y_seq.append(y_series.iloc[i + seq_len - 1])
-
-    X_reshaped = np.array(X_seq)
-    y_reshaped = np.array(y_seq)
-
-    X_train, X_test, y_train, y_test = train_test_split(
-        X_reshaped, y_reshaped, test_size=0.2, random_state=42
-    )
+    seq_len = LOOKBACK
+    splits, _ = prepare(df, avail_features)
+    X_train, y_train, _ = splits['train']
+    X_test, y_test, _ = splits['test']
 
     print("\n==========================================================================================")
     print(" 🔬 IEEE 15-PHASE RESEARCH EVALUATION BENCHMARK & ABLATION SUITE")

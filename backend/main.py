@@ -703,67 +703,12 @@ def get_risk(ticker: str, period: str = "6mo", pp: Optional[float] = None):
 
 @app.get("/api/benchmark")
 def get_benchmark_results():
-    """Returns the empirical evaluation results comparing model variants."""
-    csv_path = os.path.join(os.path.dirname(__file__), "outputs", "evaluation_results.csv")
-    if os.path.exists(csv_path):
-        df = pd.read_csv(csv_path)
-        records = df.to_dict(orient="records")
-        for r in records:
-            if isinstance(r.get("Confusion Matrix"), str):
-                try:
-                    r["Confusion Matrix"] = json.loads(r["Confusion Matrix"])
-                except Exception:
-                    pass
-        return {"status": "success", "results": records}
-    
-    # Fallback to standard verified IEEE benchmark suite values
-    default_results = [
-        {
-            "Model Variant": "LSTM Only (Technical)",
-            "Features Count": 8,
-            "Accuracy": 0.9048,
-            "Precision": 0.9130,
-            "Recall": 0.9130,
-            "F1-Score": 0.9130,
-            "ROC-AUC": 0.9405,
-            "Confusion Matrix": [[17, 2], [2, 21]],
-            "Inference Latency (ms/sample)": 3.183
-        },
-        {
-            "Model Variant": "LSTM + Sentiment (VADER)",
-            "Features Count": 9,
-            "Accuracy": 0.8810,
-            "Precision": 0.9091,
-            "Recall": 0.8696,
-            "F1-Score": 0.8889,
-            "ROC-AUC": 0.9359,
-            "Confusion Matrix": [[17, 2], [3, 20]],
-            "Inference Latency (ms/sample)": 2.160
-        },
-        {
-            "Model Variant": "LSTM + Event Detection",
-            "Features Count": 9,
-            "Accuracy": 0.9286,
-            "Precision": 0.9167,
-            "Recall": 0.9565,
-            "F1-Score": 0.9362,
-            "ROC-AUC": 0.9519,
-            "Confusion Matrix": [[17, 2], [1, 22]],
-            "Inference Latency (ms/sample)": 2.182
-        },
-        {
-            "Model Variant": "Hybrid Time-Aware RAG-LSTM (Proposed)",
-            "Features Count": 16,
-            "Accuracy": 0.8750,
-            "Precision": 0.8462,
-            "Recall": 0.9565,
-            "F1-Score": 0.8980,
-            "ROC-AUC": 0.9485,
-            "Confusion Matrix": [[15, 4], [1, 22]],
-            "Inference Latency (ms/sample)": 2.161
-        }
-    ]
-    return {"status": "success", "results": default_results}
+    """Return the exact published chronological report. Never invent fallback scores."""
+    from pathlib import Path
+    path = Path(__file__).resolve().parent / "outputs" / "benchmark.json"
+    if not path.is_file():
+        raise HTTPException(503, "Benchmark unavailable. Run prediction/evaluate_models.py.")
+    return json.loads(path.read_text())
 
 
 if __name__ == "__main__":
