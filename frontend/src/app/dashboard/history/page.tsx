@@ -5,12 +5,12 @@ import { regularSession } from "@/hooks/useIntraday";
 import { Clock, ChevronLeft, ChevronRight } from "lucide-react";
 
 type Forecast = {
-  ticker: string; origin: string; issued: string; target: string; minutes: number;
+  ticker: string; origin: string; issued: string | null; target: string; minutes: number;
   base: number; predicted: number; actual: number | null; correct: number | null;
   error: number | null;
 };
 type HistoryData = {
-  updated?: string | null; months?: string[]; month?: string;
+  updated?: string | null; days?: string[]; months?: string[]; month?: string;
   rows: Forecast[]; symbols: string[]; horizons: number[]; watchlist: string[];
   state?: "checked" | "waiting" | "running" | "closed" | "handoff" | "failed";
   run_id?: string; today?: number; latest?: string | null;
@@ -54,6 +54,19 @@ function WorkerStatus({data}:{data:HistoryData}) {
 }
 
 export default function HistoryPage() {
+  const [backtest, setBacktest] = useState(false);
+  return <>
+    <div className="flex gap-2" role="group" aria-label="History source">
+      {[false, true].map(mode => <button key={String(mode)} aria-pressed={mode === backtest}
+        className={control + (mode === backtest ? " text-primary border-primary font-semibold" : " text-secondary")}
+        onClick={() => setBacktest(mode)}>{mode ? "Backtest History" : "Live History"}</button>)}
+    </div>
+    <Results key={String(backtest)} backtest={backtest} />
+  </>;
+}
+
+function Results({backtest}: {backtest: boolean}) {
+  const [day, setDay] = useState("");
   const [month, setMonth] = useState("");
   const [ticker, setTicker] = useState("");
   const [minutes, setMinutes] = useState("");
@@ -64,6 +77,10 @@ export default function HistoryPage() {
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({ month, ticker, minutes: minutes || "0", page: String(page) });
+    if (backtest) {
+      params.set("source", "backtest");
+      params.set("day", day);
+    }
     async function refresh() {
       try {
         const response = await fetch(
@@ -82,9 +99,9 @@ export default function HistoryPage() {
     }
     setData(undefined);
     refresh();
-    const timer = setInterval(refresh, 30000);
+    const timer = backtest ? undefined : setInterval(refresh, 30000);
     return () => { controller.abort(); clearInterval(timer); };
-  }, [ticker, minutes, page, month]);
+  }, [ticker, minutes, page, month, backtest, day]);
 
   const stats = data?.stats;
   const pages = data ? Math.ceil(data.stats.total / data.page_size) : 0;
@@ -92,19 +109,28 @@ export default function HistoryPage() {
     <>
       <div className="flex flex-wrap justify-between items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Prediction history</h1>
+          <h1 className="text-3xl font-bold tracking-tight">{backtest ? "Historical simulation" : "Prediction history"}</h1>
           <p className="text-secondary text-sm mt-1">NSE &amp; BSE · Daily random selection · Prices in ₹ · Times in IST</p>
         </div>
         {data && <span className="flex items-center gap-2 text-sm text-secondary">
           <Clock size={16} className="text-primary" />
-          {data.updated ? "Cloud update · " + data.updated.slice(0, 16).replace("T", " ") + " IST" : "No worker update received"}
+          {data.updated ? (backtest ? "Simulated on · " : "Cloud update · ") + data.updated.slice(0, 16).replace("T", " ") + " IST" : "No worker update received"}
         </span>}
       </div>
-      {failed && <p role="alert" className="text-warning">History unavailable. Retrying in 30 seconds.</p>}
+      {failed && <p role="alert" className="text-warning">History unavailable. {backtest ? <button className="underline" onClick={() => window.location.reload()}>Reload page</button> : "Retrying in 30 seconds."}</p>}
       {!data && !failed && <p className="text-secondary">Loading history…</p>}
       {data && stats && <>
-        <WorkerStatus data={data}/>
+        {backtest ? <div className="rounded-xl border border-border bg-surface p-4 text-sm">
+          <p className="font-semibold text-primary">{data.days?.length} trading days · {data.days?.at(-1)} to {data.days?.[0]} · 3 NSE and 3 BSE stocks drawn daily</p>
+          <p className="text-secondary mt-1">Simulated with the saved LSTM and historical five-minute prices from Yahoo Finance.
+            News sentiment is neutral because archived news was unavailable. Missing candle pairs are skipped.
+            These results are excluded from live accuracy.</p>
+        </div> : <WorkerStatus data={data}/>}
         <div className="flex flex-wrap gap-3 items-center">
+          {backtest && <select className={control} aria-label="Trading day" value={day} onChange={e => { setDay(e.target.value); setTicker(""); setPage(1); }}>
+            <option value="">All trading days</option>
+            {data.days?.map(d => <option key={d}>{d}</option>)}
+          </select>}
           {!!data.months?.length && <select className={control} aria-label="Month" value={month || data.month} onChange={e => { setMonth(e.target.value); setTicker(""); setPage(1); }}>
             {data.months.map(m => <option key={m}>{m}</option>)}
           </select>}
@@ -116,13 +142,13 @@ export default function HistoryPage() {
             <option value="">All horizons</option>
             {data.horizons.map(m => <option key={m} value={m}>{m} min</option>)}
           </select>
-          <span className="text-secondary text-sm">Watchlist · {data.watchlist.join(", ")}</span>
+          <span className="text-secondary text-sm">{backtest ? data.symbols.length + " symbols" : "Watchlist · " + data.watchlist.join(", ")}</span>
         </div>
         {Object.entries(data.warnings).map(([symbol, message]) =>
           <p key={symbol} className="text-warning text-sm">{symbol} · {message}</p>)}
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
           {[["Direction accuracy", percent(stats.accuracy)], ["Mean absolute % error", percent(stats.mape)],
-            ["Scored", stats.scored], ["Awaiting price", stats.total - stats.scored]].map(([label, value]) =>
+            ["Scored", stats.scored], backtest ? ["Trading days", day ? 1 : data.days?.length] : ["Awaiting price", stats.total - stats.scored]].map(([label, value]) =>
             <div key={label} className="rounded-xl bg-surface border border-border p-4">
               <p className="text-secondary text-sm">{label}</p>
               <p className="font-numbers text-2xl font-semibold mt-2">{value}</p>
@@ -132,14 +158,14 @@ export default function HistoryPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-right text-sm whitespace-nowrap">
               <thead className="bg-surface-raised text-secondary">
-                <tr>{["Stock","Bar close","Issued","Horizon","Target","Start ₹","Predicted ₹","Actual ₹","Error","Direction"].map(h =>
+                <tr>{["Stock","Bar close",...(backtest ? [] : ["Issued"]),"Horizon","Target","Start ₹","Predicted ₹","Actual ₹","Error","Direction"].map(h =>
                   <th key={h} className="p-3 font-medium first:text-left">{h}</th>)}</tr>
               </thead>
               <tbody className="font-mono text-xs">
                 {data.rows.map(r => <tr key={r.ticker+r.origin+r.minutes} className="border-t border-border hover:bg-surface-raised/50">
                   <td className="p-3 text-left font-semibold">{r.ticker}</td>
                   <td className="p-3">{r.origin.slice(0,16).replace("T"," ")}</td>
-                  <td className="p-3 text-secondary">{r.issued.slice(11,19)}</td>
+                  {!backtest && <td className="p-3 text-secondary">{r.issued?.slice(11,19)}</td>}
                   <td className="p-3">{r.minutes}m</td>
                   <td className="p-3">{r.target.slice(11,16)}</td>
                   <td className="p-3">{money(r.base)}</td>
@@ -166,7 +192,8 @@ export default function HistoryPage() {
         <p className="text-sm text-secondary leading-relaxed">
           Horizons start at the bar close. Direction compares each predicted and actual move with the starting price.
           Error measures the absolute price difference as a percentage of the actual price.
-          Only scored forecasts in the selected month count. Closing prices are checked at the next session if still pending.
+          {backtest ? "Metrics use all matching simulations across pages. Direction uses unrounded prices." :
+            "Only scored forecasts in the selected month count. Closing prices are checked at the next session if still pending."}
         </p>
       </>}
     </>

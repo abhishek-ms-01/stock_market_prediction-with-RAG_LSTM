@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 
 const repository = "abhishek-ms-01/stock_market_prediction-with-RAG_LSTM";
@@ -17,9 +20,9 @@ async function revision() {
   } catch { /* Use the public branch URL when GitHub's API is unavailable. */ }
   return "forecast-data";
 }
-type RecordRow = [string, string, string, number, string, number, number, number | null];
+type RecordRow = [string, string, string | null, number, string, number, number, number | null];
 type Index = {
-  updated: string | null; months: string[]; watchlist: string[];
+  updated: string | null; months?: string[]; days?: string[]; watchlist: string[];
   horizons: number[]; warnings: Record<string, string>;
 };
 
@@ -30,23 +33,47 @@ async function read<T>(file: string, version: string): Promise<T> {
   return response.json();
 }
 
+type Snapshot = Index & {records: RecordRow[]};
+let snapshot: Snapshot | undefined;
+
+function backtest() {
+  if (!snapshot) {
+    const file = readFileSync(path.join(process.cwd(), "data/backtest.json.gz"));
+    snapshot = JSON.parse(gunzipSync(file).toString()) as Snapshot;
+  }
+  return snapshot;
+}
+
 export async function GET(request: NextRequest) {
   try {
     const params = request.nextUrl.searchParams;
     const ticker = params.get("ticker");
     const minutes = Number(params.get("minutes"));
     const page = Math.max(1, Number(params.get("page")) || 1);
-    const ref = await revision();
-    const meta = await read<Index>("index", ref);
-    const month = params.get("month") || meta.months[0];
-    if (month && (!/^\d{4}-\d{2}$/.test(month) || !meta.months.includes(month))) {
-      return NextResponse.json({ error: "Unknown month" }, { status: 400 });
+    const simulated = params.get("source") === "backtest";
+    const day = simulated ? params.get("day") : null;
+    let ref, month, records: RecordRow[], meta: Index;
+    if (simulated) {
+      const {records: replay, ...details} = backtest();
+      meta = details;
+      records = replay;
+      if (day && !meta.days?.includes(day)) {
+        return NextResponse.json({ error: "Unknown session" }, { status: 400 });
+      }
+    } else {
+      ref = await revision();
+      meta = await read<Index>("index", ref);
+      month = params.get("month") || meta.months?.[0];
+      if (month && (!/^\d{4}-\d{2}$/.test(month) || !meta.months?.includes(month))) {
+        return NextResponse.json({ error: "Unknown month" }, { status: 400 });
+      }
+      records = month ? await read<RecordRow[]>(month, ref) : [];
     }
-    const records = month ? await read<RecordRow[]>(month, ref) : [];
     const symbols = new Set(meta.watchlist);
     let total = 0, scored = 0, hits = 0, errors = 0;
     const rows = [];
     for (const [symbol, origin, issued, horizon, target, base, predicted, actual] of records) {
+      if (day && !origin.startsWith(day)) continue;
       symbols.add(symbol);
       if ((ticker && symbol !== ticker) || (minutes && horizon !== minutes)) continue;
       const correct = actual === null ? null : Number(Math.sign(predicted-base) === Math.sign(actual-base));
@@ -62,7 +89,7 @@ export async function GET(request: NextRequest) {
       total++;
     }
     return NextResponse.json({
-      ...meta, revision:ref, month, rows, symbols: Array.from(symbols).sort(), page_size: 25,
+      ...meta, source: simulated ? "backtest" : "live", revision:ref, month, rows, symbols: Array.from(symbols).sort(), page_size: 25,
       stats: { total, scored, accuracy: scored ? hits*100/scored : null, mape: scored ? errors/scored : null }
     }, { headers: { "Cache-Control": "public, s-maxage=30" } });
   } catch {
