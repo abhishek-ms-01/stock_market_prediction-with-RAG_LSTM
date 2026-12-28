@@ -7,7 +7,7 @@ import { Clock, ChevronLeft, ChevronRight } from "lucide-react";
 type Forecast = {
   ticker: string; origin: string; issued: string | null; target: string; minutes: number;
   base: number; predicted: number; actual: number | null; correct: number | null;
-  error: number | null;
+  error: number | null; previous?: number; signal?: string; confidence?: number;
 };
 type HistoryData = {
   updated?: string | null; days?: string[]; months?: string[]; month?: string;
@@ -15,6 +15,9 @@ type HistoryData = {
   state?: "checked" | "waiting" | "running" | "closed" | "handoff" | "failed";
   run_id?: string; today?: number; latest?: string | null;
   page_size: number; warnings: Record<string,string>;
+  news_rows?: number; threshold?: number;
+  comparison?: {previous: number; previousError: number; up: number; down: number;
+    momentum: number; reversal: number; active: number; coverage: number; selected: number | null};
   stats: { total: number; scored: number; accuracy: number | null; mape: number | null };
 };
 
@@ -104,6 +107,7 @@ function Results({backtest}: {backtest: boolean}) {
   }, [ticker, minutes, page, month, backtest, day]);
 
   const stats = data?.stats;
+  const comparison = data?.comparison;
   const pages = data ? Math.ceil(data.stats.total / data.page_size) : 0;
   return (
     <>
@@ -122,8 +126,9 @@ function Results({backtest}: {backtest: boolean}) {
       {data && stats && <>
         {backtest ? <div className="rounded-xl border border-border bg-surface p-4 text-sm">
           <p className="font-semibold text-primary">{data.days?.length} trading days · {data.days?.at(-1)} to {data.days?.[0]} · 3 NSE and 3 BSE stocks drawn daily</p>
-          <p className="text-secondary mt-1">Simulated with the saved LSTM and historical five-minute prices from Yahoo Finance.
-            News sentiment is neutral because archived news was unavailable. Missing candle pairs are skipped.
+          <p className="text-secondary mt-1">Each horizon uses an LSTM and XGBoost trained on earlier sessions, with a new fit every five trading days.
+            Inputs include Yahoo Finance candles and available Google News headlines from the prior three calendar days.
+            Across the full backtest, {data.news_rows?.toLocaleString()} forecasts had recent headlines. Missing news is neutral. The same candle pairs are used for both models.
             These results are excluded from live accuracy.</p>
         </div> : <WorkerStatus data={data}/>}
         <div className="flex flex-wrap gap-3 items-center">
@@ -154,11 +159,27 @@ function Results({backtest}: {backtest: boolean}) {
               <p className="font-numbers text-2xl font-semibold mt-2">{value}</p>
             </div>)}
         </div>
+        {comparison && <section className="rounded-xl bg-surface border border-border p-4 space-y-3 text-sm">
+          <h2 className="font-semibold">Direction accuracy · same forecasts</h2>
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+            {[["New ensemble", stats.accuracy], ["Previous LSTM", comparison.previous],
+              ["Always up", comparison.up], ["Always down", comparison.down],
+              ["Follow last candle", comparison.momentum], ["Reverse last candle", comparison.reversal]
+            ].map(([label,value]) => <div key={label} className="flex justify-between gap-2 border-b border-border pb-2">
+              <span className="text-secondary">{label}</span><strong>{percent(value as number)}</strong>
+            </div>)}
+          </div>
+          <p>Previous mean absolute error {percent(comparison.previousError)} · New {percent(stats.mape)}</p>
+          <p className="text-secondary">Below {percent((data.threshold ?? 0.55)*100)} model confidence the signal is HOLD.
+            All rows count above, including HOLD. The {comparison.active.toLocaleString()} directional signals
+            ({percent(comparison.coverage)} of forecasts) scored {percent(comparison.selected)} accuracy.
+            Scores are uncalibrated.</p>
+        </section>}
         <section className="rounded-xl bg-surface border border-border overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-right text-sm whitespace-nowrap">
               <thead className="bg-surface-raised text-secondary">
-                <tr>{["Stock","Bar close",...(backtest ? [] : ["Issued"]),"Horizon","Target","Start ₹","Predicted ₹","Actual ₹","Error","Direction"].map(h =>
+                <tr>{["Stock","Bar close",...(backtest ? [] : ["Issued"]),"Horizon","Target","Start ₹",...(backtest ? ["Previous ₹"] : []),"Signal","Score","Predicted ₹","Actual ₹","Error","Direction"].map(h =>
                   <th key={h} className="p-3 font-medium first:text-left">{h}</th>)}</tr>
               </thead>
               <tbody className="font-mono text-xs">
@@ -169,6 +190,9 @@ function Results({backtest}: {backtest: boolean}) {
                   <td className="p-3">{r.minutes}m</td>
                   <td className="p-3">{r.target.slice(11,16)}</td>
                   <td className="p-3">{money(r.base)}</td>
+                  {backtest && <td className="p-3">{money(r.previous ?? null)}</td>}
+                  <td className="p-3">{r.signal ?? "—"}</td>
+                  <td className="p-3">{percent(r.confidence == null ? null : r.confidence*100)}</td>
                   <td className="p-3 text-primary">{r.predicted > r.base ? "↑" : r.predicted < r.base ? "↓" : "→"} {money(r.predicted)}</td>
                   <td className="p-3">{money(r.actual)}</td>
                   <td className="p-3">{percent(r.error)}</td>
@@ -193,7 +217,7 @@ function Results({backtest}: {backtest: boolean}) {
           Horizons start at the bar close. Direction compares each predicted and actual move with the starting price.
           Error measures the absolute price difference as a percentage of the actual price.
           {backtest ? "Metrics use all matching simulations across pages. Direction uses unrounded prices." :
-            "Only scored forecasts in the selected month count. Closing prices are checked at the next session if still pending."}
+            "HOLD indicates a model score below 55%. All scored forecasts in the selected month count. Closing prices are checked at the next session if still pending."}
         </p>
       </>}
     </>

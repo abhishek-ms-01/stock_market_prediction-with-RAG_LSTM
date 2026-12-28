@@ -53,6 +53,7 @@ function Terminal({ticker,period}:{ticker:string; period:string}) {
     current_price:number; direction:string; move_pct:number; score:number; target_price:number;
     target_time:string; forecast_target:string; market_status:string;
   } | null>(null);
+  const [forecastError, setForecastError] = useState("");
   const [forecastLoading, setForecastLoading] = useState(false);
 
   // Risk & Regime State
@@ -70,6 +71,8 @@ function Terminal({ticker,period}:{ticker:string; period:string}) {
   // Explicit Manual Prediction Trigger
   const handleRunPrediction = async () => {
     setForecastLoading(true);
+    setForecastError("");
+    setForecast(null);
     try {
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/forecast?ticker=${encodeURIComponent(ticker)}&horizon=${horizon}`
@@ -77,9 +80,13 @@ function Terminal({ticker,period}:{ticker:string; period:string}) {
       if (res.ok) {
         const json = await res.json();
         setForecast(json);
+      } else {
+        const {detail} = await res.json();
+        setForecastError(typeof detail === "string" && detail.length < 140 ? detail : "Forecast unavailable.");
       }
     } catch (err) {
       console.error("Forecast fetch error:", err);
+      setForecastError("Forecast unavailable. Please retry.");
     } finally {
       setForecastLoading(false);
     }
@@ -143,9 +150,10 @@ function Terminal({ticker,period}:{ticker:string; period:string}) {
   const smaSpreadPct = ((latest.Close / smaValue) - 1.0) * 100;
 
   // Forecast Metrics (only computed if user ran prediction)
+  const hold = forecast?.direction === "HOLD";
   const isBullish = forecast?.direction === "UP";
   const scoreVal = forecast?.score ?? 0.5;
-  const confidencePct = isBullish ? scoreVal * 100 : (1 - scoreVal) * 100;
+  const confidencePct = Math.max(scoreVal, 1 - scoreVal) * 100;
   const convictionMargin = Math.abs((scoreVal - 0.5) * 100);
 
   // Risk Metrics
@@ -177,8 +185,8 @@ function Terminal({ticker,period}:{ticker:string; period:string}) {
           <div className="mt-2">
             {forecast ? (
               <>
-                <div className={`text-2xl font-bold flex items-center gap-1.5 font-mono ${isBullish ? "text-emerald-400" : "text-rose-400"}`}>
-                  {isBullish ? <TrendingUp className="w-5 h-5" /> : <TrendingDown className="w-5 h-5" />}
+                <div className={`text-2xl font-bold flex items-center gap-1.5 font-mono ${hold ? "text-amber-300" : isBullish ? "text-emerald-400" : "text-rose-400"}`}>
+                  {hold ? null : isBullish ? <TrendingUp className="w-5 h-5" /> : <TrendingDown className="w-5 h-5" />}
                   {forecast.direction}
                 </div>
                 <div className="text-xs text-secondary mt-1 flex items-center justify-between font-mono">
@@ -202,7 +210,7 @@ function Terminal({ticker,period}:{ticker:string; period:string}) {
           <div className="flex justify-between items-center text-xs text-secondary font-medium">
             <span>Directional Conviction</span>
             {forecast && (
-              <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold ${isBullish ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"}`}>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold ${hold ? "text-amber-300" : isBullish ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"}`}>
                 +{convictionMargin.toFixed(1)}% margin
               </span>
             )}
@@ -213,7 +221,7 @@ function Terminal({ticker,period}:{ticker:string; period:string}) {
             </div>
             <div className="h-1.5 w-full bg-surface-raised rounded-full overflow-hidden mt-2">
               <div 
-                className={`h-full transition-all duration-700 ${forecast ? (isBullish ? "bg-emerald-400" : "bg-rose-500") : "bg-surface-raised"}`}
+                className={`h-full transition-all duration-700 ${forecast ? (hold ? "bg-amber-300" : isBullish ? "bg-emerald-400" : "bg-rose-500") : "bg-surface-raised"}`}
                 style={{ width: forecast ? `${Math.max(5, Math.min(100, confidencePct))}%` : "0%" }}
               />
             </div>
@@ -348,22 +356,24 @@ function Terminal({ticker,period}:{ticker:string; period:string}) {
               </button>
             </div>
 
+            {forecastError && <p role="alert" className="text-sm text-amber-300 mt-3">{forecastError}</p>}
             {/* Forecast Output State */}
             {forecast ? (
               <div className="animate-in fade-in duration-300">
                 {/* Prediction Direction Hero */}
                 <div className={`mt-4 p-4 rounded-xl border flex flex-col items-center justify-center gap-1 ${
-                  isBullish 
+                  hold ? "bg-amber-500/10 border-amber-500/20" : isBullish
                     ? 'bg-emerald-500/10 border-emerald-500/20' 
                     : 'bg-rose-500/10 border-rose-500/20'
                 }`}>
                   <span className="text-[11px] font-mono uppercase tracking-wider text-secondary">
                     {forecast?.target_time || forecast?.forecast_target || "Target Projection"}
                   </span>
-                  <div className={`text-2xl font-black font-mono flex items-center gap-2 ${isBullish ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {isBullish ? <TrendingUp className="w-6 h-6" /> : <TrendingDown className="w-6 h-6" />}
+                  <div className={`text-2xl font-black font-mono flex items-center gap-2 ${hold ? "text-amber-300" : isBullish ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    {hold ? null : isBullish ? <TrendingUp className="w-6 h-6" /> : <TrendingDown className="w-6 h-6" />}
                     {forecast.direction}
                   </div>
+                  {hold && <span className="text-xs text-secondary">Model score below 55%</span>}
                   <div className="text-xs font-mono font-semibold text-foreground mt-1">
                     Target: ₹{forecast?.target_price?.toFixed(2) || '---'} ({forecast?.move_pct ? `${(forecast.move_pct * 100).toFixed(2)}%` : '0.00%'})
                   </div>
@@ -377,7 +387,7 @@ function Terminal({ticker,period}:{ticker:string; period:string}) {
                   </div>
                   <div className="flex justify-between py-1.5 border-b border-border/40">
                     <span className="text-secondary">Projected Move</span>
-                    <span className={`font-semibold ${isBullish ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    <span className={`font-semibold ${hold ? "text-amber-300" : isBullish ? 'text-emerald-400' : 'text-rose-400'}`}>
                       {forecast?.move_pct ? `${(forecast.move_pct * 100).toFixed(2)}%` : '---'}
                     </span>
                   </div>

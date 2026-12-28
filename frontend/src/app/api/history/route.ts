@@ -20,9 +20,9 @@ async function revision() {
   } catch { /* Use the public branch URL when GitHub's API is unavailable. */ }
   return "forecast-data";
 }
-type RecordRow = [string, string, string | null, number, string, number, number, number | null];
+type RecordRow = [string, string, string | null, number, string, number, number, number | null, (number | null)?, (number | null)?, number?];
 type Index = {
-  updated: string | null; months?: string[]; days?: string[]; watchlist: string[];
+  updated: string | null; threshold?: number; months?: string[]; days?: string[]; watchlist: string[];
   horizons: number[]; warnings: Record<string, string>;
 };
 
@@ -38,7 +38,7 @@ let snapshot: Snapshot | undefined;
 
 function backtest() {
   if (!snapshot) {
-    const file = readFileSync(path.join(process.cwd(), "data/backtest.json.gz"));
+    const file = readFileSync(path.join(process.cwd(), "data/ensemble.json.gz"));
     snapshot = JSON.parse(gunzipSync(file).toString()) as Snapshot;
   }
   return snapshot;
@@ -71,25 +71,48 @@ export async function GET(request: NextRequest) {
     }
     const symbols = new Set(meta.watchlist);
     let total = 0, scored = 0, hits = 0, errors = 0;
+    let previousHits = 0, previousError = 0, active = 0, selectedHits = 0;
+    let up = 0, down = 0, momentum = 0, reversal = 0;
     const rows = [];
-    for (const [symbol, origin, issued, horizon, target, base, predicted, actual] of records) {
+    for (const [symbol, origin, issued, horizon, target, base, predicted, actual, previous, probability, trend] of records) {
       if (day && !origin.startsWith(day)) continue;
       symbols.add(symbol);
       if ((ticker && symbol !== ticker) || (minutes && horizon !== minutes)) continue;
       const correct = actual === null ? null : Number(Math.sign(predicted-base) === Math.sign(actual-base));
       const error = actual === null ? null : Math.abs(predicted-actual)*100/actual;
+      const confidence = probability == null ? undefined : Math.max(probability, 1-probability);
+      const signal = confidence === undefined ? undefined : confidence < (meta.threshold ?? 0.55)
+        ? "HOLD" : predicted > base ? "UP" : "DOWN";
+      if (simulated && actual !== null && previous != null && trend !== undefined) {
+        const direction = Math.sign(actual-base);
+        previousHits += Number(Math.sign(previous-base) === direction);
+        previousError += Math.abs(previous-actual)*100/actual;
+        up += Number(direction > 0);
+        down += Number(direction < 0);
+        momentum += Number(direction === trend);
+        reversal += Number(direction === -trend);
+        if (signal && signal !== "HOLD") {
+          active++;
+          selectedHits += correct ?? 0;
+        }
+      }
       if (correct !== null && error !== null) {
         scored++;
         hits += correct;
         errors += error;
       }
       if (total >= (page-1)*25 && total < page*25) {
-        rows.push({ticker: symbol, origin, issued, minutes: horizon, target, base, predicted, actual, correct, error});
+        rows.push({ticker: symbol, origin, issued, minutes: horizon, target, base, predicted, actual, correct, error, previous, signal, confidence});
       }
       total++;
     }
     return NextResponse.json({
       ...meta, source: simulated ? "backtest" : "live", revision:ref, month, rows, symbols: Array.from(symbols).sort(), page_size: 25,
+      comparison: simulated && scored ? {
+        previous: previousHits*100/scored, previousError: previousError/scored,
+        up: up*100/scored, down: down*100/scored, momentum: momentum*100/scored, reversal: reversal*100/scored,
+        active, coverage: active*100/scored, selected: active ? selectedHits*100/active : null
+      } : undefined,
       stats: { total, scored, accuracy: scored ? hits*100/scored : null, mape: scored ? errors/scored : null }
     }, { headers: { "Cache-Control": "public, s-maxage=30" } });
   } catch {

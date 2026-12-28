@@ -68,6 +68,8 @@ def initialize():
             CREATE INDEX IF NOT EXISTS pending ON forecasts(ticker,target) WHERE actual IS NULL;
             CREATE INDEX IF NOT EXISTS recent ON forecasts(origin DESC,ticker,minutes);
         """)
+        if "probability" not in {r[1] for r in db.execute("PRAGMA table_info(forecasts)")}:
+            db.execute("ALTER TABLE forecasts ADD COLUMN probability REAL")
 
 
 def broker_bars(symbol, origin, history=False):
@@ -152,15 +154,18 @@ def process(symbol, origin, predict):
             target = origin + timedelta(minutes=minutes)
             if target.time() > time(15, 30):
                 continue
-            price = estimates[minutes]
+            value = estimates[minutes]
+            price, probability = value if isinstance(value, tuple) else (value, None)
+            if probability is not None and not 0 <= probability <= 1:
+                raise ValueError("Invalid prediction")
             if not math.isfinite(price) or price <= 0:
                 raise ValueError("Invalid prediction")
             rows.append((symbol, origin.isoformat(), issued.isoformat(), minutes,
-                         target.isoformat(), prices[origin], float(price)))
+                         target.isoformat(), prices[origin], float(price), probability))
         with db:
             db.executemany("""INSERT OR IGNORE INTO forecasts
-                (ticker,origin,issued,minutes,target,base,predicted)
-                VALUES (?,?,?,?,?,?,?)""", rows)
+                (ticker,origin,issued,minutes,target,base,predicted,probability)
+                VALUES (?,?,?,?,?,?,?,?)""", rows)
 
 
 def tick(predict, stop, retry=False):

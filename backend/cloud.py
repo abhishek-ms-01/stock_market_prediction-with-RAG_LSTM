@@ -23,15 +23,16 @@ def restore():
     # Include previous months for overnight and holiday settlement.
     with closing(sqlite3.connect(t.DB)) as db, db:
         for path in sorted(STORE.glob("????-??.json"))[-2:]:
-            db.executemany("INSERT OR IGNORE INTO forecasts VALUES(?,?,?,?,?,?,?,?)",
-                           json.loads(path.read_text()))
+            rows = json.loads(path.read_text())
+            db.executemany("INSERT OR IGNORE INTO forecasts VALUES(?,?,?,?,?,?,?,?,?)",
+                           (r[:8] + [r[9] if len(r) > 9 else None] for r in rows))
 
 
 def snapshot(state="running"):
     at = t.now()
     with closing(sqlite3.connect(t.DB)) as db:
         for (month,) in db.execute("SELECT DISTINCT substr(origin,1,7) FROM forecasts"):
-            records = db.execute("""SELECT ticker,origin,issued,minutes,target,base,predicted,actual
+            records = db.execute("""SELECT ticker,origin,issued,minutes,target,base,predicted,actual,NULL,probability
                 FROM forecasts WHERE substr(origin,1,7)=?
                 ORDER BY origin DESC,ticker,minutes""", (month,)).fetchall()
             (STORE / (month + ".json")).write_text(

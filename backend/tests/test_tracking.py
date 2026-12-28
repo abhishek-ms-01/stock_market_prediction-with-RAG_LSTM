@@ -58,17 +58,19 @@ class TrackingTest(unittest.TestCase):
 
     def test_real_model(self):
         import main
+        self.at = self.at.replace(day=28)
         v = 100+np.sin(np.arange(80))
         bars = pd.DataFrame(dict(Date=pd.date_range(end=self.at-t.BAR, periods=80, freq="5min"),
                                  Open=v, High=v+1, Low=v-1, Close=v, Volume=v*10))
         session = dict(is_market_open=True, market_status='',market_status_message='',
                        forecast_target='',next_session_date='')
-        with patch.object(main.live_fetcher,'get_live_news_for_ticker',return_value=pd.DataFrame()), \
+        with patch.object(main.ensemble,'previous_headlines',return_value=(0,0,0)), patch.object(t,'now',return_value=self.at), \
                 patch.object(main,'check_market_session_status',return_value=session):
             prices = main.predict_batch('TCS.NS',bars)
             for m in t.HORIZONS:
                 manual = main._forecast('TCS.NS',f'{m}m',False,bars)
-                self.assertAlmostEqual(prices[m],manual['target_price'])
+                self.assertAlmostEqual(prices[m][0],manual['target_price'])
+                self.assertAlmostEqual(prices[m][1],manual['score'])
 
     def test_daily_draw(self):
         with patch.object(t, 'SYMBOLS', []):
@@ -83,6 +85,7 @@ class TrackingTest(unittest.TestCase):
     def test_cloud_roundtrip(self):
         import cloud
         with patch.object(cloud, 'STORE', t.DB.parent):
+            self.predict.return_value = {m:(101.0, 0.52) for m in t.HORIZONS}
             before = self.cycle(self.at, {self.at: 100})
             cloud.snapshot()
             t.DB.unlink()

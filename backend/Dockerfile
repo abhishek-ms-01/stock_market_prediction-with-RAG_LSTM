@@ -9,7 +9,7 @@ ENV PORT=8000
 
 # Install system dependencies if any needed
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl \
+    curl libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Install python dependencies

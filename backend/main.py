@@ -21,7 +21,7 @@ from prediction.online_trainer import DynamicLSTMOnlineTrainer
 
 from contextlib import asynccontextmanager
 from threading import Event, Thread
-from prediction import tracking
+from prediction import tracking, ensemble
 
 
 @asynccontextmanager
@@ -350,16 +350,30 @@ def history(ticker: str = "", minutes: int = 0, page: int = Query(1, ge=1, le=10
 
 
 def predict_batch(ticker, bars):
-    # The intraday model produces one score. Only the volatility scaling varies.
-    result = _forecast(ticker, "5m", False, bars)
-    if not result["is_market_open"] or result["current_price"] != bars.Close.iloc[-1]:
-        raise ValueError("Model did not use the latest completed bar")
-    return {m: result["current_price"] * (1 + result["move_pct"] * (m / 5) ** 0.5)
-            for m in tracking.HORIZONS}
+    return ensemble.predict(ticker, bars, tracking.HORIZONS)
 
 
 def _forecast(ticker, horizon, force_retrain, bars=None):
     try:
+        if ticker.endswith((".NS", ".BO")) and horizon in ("5m", "15m", "30m", "60m"):
+            at = tracking.now()
+            if tracking.is_open(at):
+                minutes = int(horizon[:-1])
+                origin = at.replace(minute=at.minute//5*5, second=0, microsecond=0)
+                target = origin + timedelta(minutes=minutes)
+                if origin.time() < dt_time(9, 20) or target.time() > dt_time(15, 30):
+                    raise HTTPException(422, "Choose a horizon within the current session after 09:20 IST.")
+                candles = tracking.load_bars(ticker, origin) if bars is None else bars
+                if candles.Date.iloc[-1] + tracking.BAR != origin:
+                    raise HTTPException(503, "Waiting for the latest completed candle.")
+                price, score = ensemble.predict(ticker, candles, (minutes,))[minutes]
+                base = float(candles.Close.iloc[-1])
+                return {**check_market_session_status(ticker), "score": score,
+                        "direction": ensemble.signal(score), "current_price": base,
+                        "target_price": price, "move_pct": price/base-1,
+                        "target_time": target.strftime("%H:%M:%S"), "horizon_mins": minutes,
+                        "model": "LSTM + XGBoost"}
+
         global model_instance
         if model_instance is None:
             base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -570,9 +584,10 @@ def _forecast(ticker, horizon, force_retrain, bars=None):
                 "features": fdf.to_dict(orient="index"),
                 "model_meta": meta_info
             }
-    except Exception as e:
-        import traceback
-        raise HTTPException(status_code=500, detail=str(traceback.format_exc()))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail="Forecast unavailable. Please retry.") from exc
 
 @app.post("/api/train-model")
 def train_model(ticker: str = "RELIANCE.NS", force_retrain: bool = True):
