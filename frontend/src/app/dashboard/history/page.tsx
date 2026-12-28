@@ -155,25 +155,27 @@ function Results({backtest}: {backtest: boolean}) {
         {Object.entries(data.warnings).map(([symbol, message]) =>
           <p key={symbol} className="text-warning text-sm">{symbol} · {message}</p>)}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-          <div className="rounded-xl bg-surface border border-border p-4">
-            <p className="text-secondary text-sm">{backtest ? "Direction accuracy · all scores" : "Direction accuracy"}</p>
+          {!backtest && <div className="rounded-xl bg-surface border border-border p-4">
+            <p className="text-secondary text-sm">Direction accuracy</p>
             <p className="font-numbers text-2xl font-semibold mt-2">{percent(stats.accuracy)}</p>
-            {backtest && <p className="text-sm text-secondary mt-1">{stats.scored.toLocaleString()} scored forecasts</p>}
-          </div>
-          {backtest && subset && <div className="rounded-xl bg-surface border border-border p-4">
-            <p className="text-secondary text-sm">Direction accuracy · score ≥ {subset.minimum}%</p>
+          </div>}
+          {backtest && subset && <div className="sm:col-span-2 rounded-xl bg-surface border border-border p-4">
+            <p className="text-secondary text-sm">High-confidence direction accuracy · score ≥ {subset.minimum}%</p>
             <p className="font-numbers text-2xl font-semibold mt-2">
               {subset.count ? percent(100 * subset.hits / subset.count) : "—"}
             </p>
             <p className="text-sm mt-1">{subset.count
               ? subset.hits + " of " + subset.count + " correct · " + subset.sessions + (subset.sessions === 1 ? " day" : " days")
               : "No matching forecasts"}</p>
-            {!!subset.count && <p className="text-xs mt-1 text-secondary">
+            {stats.scored > 0 && <p className="text-sm text-secondary mt-1">
+              {subset.count.toLocaleString()} of {stats.scored.toLocaleString()} forecasts qualified ({(100 * subset.count / stats.scored).toFixed(3)}%).
+            </p>}
+            {!!subset.count && <p className="text-sm mt-1 text-secondary">
               Cutoff chosen after reviewing results.{!day && !subset.recentCount && " No matches in the final 10 sessions."}
             </p>}
           </div>}
           <div className="rounded-xl bg-surface border border-border p-4">
-            <p className="text-secondary text-sm">Mean absolute % error</p>
+            <p className="text-secondary text-sm">Mean absolute % error{backtest && " · all scores"}</p>
             <p className="font-numbers text-2xl font-semibold mt-2">{percent(stats.mape)}</p>
           </div>
           {!backtest && <div className="rounded-xl bg-surface border border-border p-4">
@@ -226,7 +228,7 @@ function Results({backtest}: {backtest: boolean}) {
         <p className="text-sm text-secondary leading-relaxed">
           Horizons start at the bar close. Direction compares each predicted and actual move with the starting price.
           Error measures the absolute price difference as a percentage of the actual price.
-          {backtest ? "The table includes all scores. The 71% cutoff applies only to the subset card. Direction uses unrounded prices." :
+          {backtest ? "The table includes all scores. The 71% cutoff applies only to high-confidence direction accuracy. Direction uses unrounded prices." :
             "HOLD indicates a model score below 55%. All scored forecasts in the selected month count. Closing prices are checked at the next session if still pending."}
         </p>
       </>}
