@@ -1,8 +1,8 @@
 {
-  "updated": "2026-12-28T09:15:06.471459+05:30",
+  "updated": "2026-12-28T09:20:10.315405+05:30",
   "state": "running",
-  "today": 0,
-  "latest": null,
+  "today": 24,
+  "latest": "2026-12-28T09:20:00+05:30",
   "run_id": "52198448992",
   "watchlist": [
     "ADANIPORTS.NS",
@@ -19,5 +19,7 @@
     60
   ],
   "warnings": {},
-  "months": []
+  "months": [
+    "2026-12"
+  ]
 }
