@@ -21,57 +21,12 @@ type HistoryData = {
   run_id?: string; today?: number; latest?: string | null;
   page_size: number; warnings: Record<string,string>;
   news_rows?: number; threshold?: number;
-  comparison?: {previous: number; previousError: number; up: number; down: number;
-    momentum: number; reversal: number; active: number; coverage: number; selected: number | null};
   stats: { total: number; scored: number; accuracy: number | null; mape: number | null };
 };
 
 const money = (price: number | null) => price === null ? "—" : price.toFixed(2);
 const percent = (value: number | null) => value === null ? "—" : value.toFixed(2) + "%";
 const control = "rounded-lg border border-border bg-surface px-3 py-2 text-sm disabled:opacity-40 hover:border-primary/60";
-
-function ThresholdPanel({levels, total, day}: {levels: Threshold[]; total: number; day: string}) {
-  const [expanded, setExpanded] = useState(false);
-  const summary = [55, 60, 65, 70, 71, 72, 73, 74, 75, 80];
-  const ratio = (hits: number, count: number) => count
-    ? percent(100 * hits / count) + " (" + hits.toLocaleString() + "/" + count.toLocaleString() + ")"
-    : "No signals";
-  return <section className="rounded-xl border border-border bg-surface overflow-hidden text-sm">
-    <div className="p-4 space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">High-confidence forecasts · exploratory</h2>
-        <button className={control} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          {expanded ? "Show summary" : "Show all 26 thresholds"}
-        </button>
-      </div>
-      <p className="text-secondary">Each row includes every matching forecast at or above the minimum model score.
-        Coverage is the share of {total.toLocaleString()} scored forecasts retained. The live cutoff stays at 55%.</p>
-      <p className="text-amber-300">Small samples and overlapping forecasts can exaggerate accuracy.
-        {day ? " Clear the trading day filter to compare periods." :
-          " Check whether results repeat in the final 10 sessions. No signals means accuracy could not be measured."}</p>
-    </div>
-    <div className="overflow-x-auto">
-      <table className="w-full text-right whitespace-nowrap tabular-nums">
-        <thead className="text-secondary bg-surface-raised">
-          <tr>{["Min score", "Accuracy (correct/total)", "Coverage", "Days with signals",
-            ...(day ? [] : ["First 20 days", "Final 10 days"])].map(name =>
-              <th key={name} className="p-3 font-medium first:text-left">{name}</th>)}</tr>
-        </thead>
-        <tbody>{levels.filter(l => expanded || summary.includes(l.minimum)).map(l =>
-          <tr key={l.minimum} className="border-t border-border hover:bg-surface-raised/50">
-            <th scope="row" className="p-3 text-left font-medium">{l.minimum}%</th>
-            <td className="p-3">{ratio(l.hits, l.count)}</td>
-            <td className="p-3">{(100*l.count/total).toFixed(3)}%</td>
-            <td className="p-3">{l.sessions}</td>
-            {!day && <>
-              <td className="p-3">{ratio(l.hits-l.recentHits, l.count-l.recentCount)}</td>
-              <td className="p-3">{ratio(l.recentHits, l.recentCount)}</td>
-            </>}
-          </tr>)}</tbody>
-      </table>
-    </div>
-  </section>;
-}
 
 function WorkerStatus({data}:{data:HistoryData}) {
   const now = Date.now();
@@ -155,7 +110,7 @@ function Results({backtest}: {backtest: boolean}) {
   }, [ticker, minutes, page, month, backtest, day]);
 
   const stats = data?.stats;
-  const comparison = data?.comparison;
+  const subset = data?.thresholds?.find(level => level.minimum === 71);
   const pages = data ? Math.ceil(data.stats.total / data.page_size) : 0;
   return (
     <>
@@ -199,32 +154,37 @@ function Results({backtest}: {backtest: boolean}) {
         </div>
         {Object.entries(data.warnings).map(([symbol, message]) =>
           <p key={symbol} className="text-warning text-sm">{symbol} · {message}</p>)}
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-          {[["Direction accuracy", percent(stats.accuracy)], ["Mean absolute % error", percent(stats.mape)],
-            ["Scored", stats.scored], backtest ? ["Trading days", day ? 1 : data.days?.length] : ["Awaiting price", stats.total - stats.scored]].map(([label, value]) =>
-            <div key={label} className="rounded-xl bg-surface border border-border p-4">
-              <p className="text-secondary text-sm">{label}</p>
-              <p className="font-numbers text-2xl font-semibold mt-2">{value}</p>
-            </div>)}
-        </div>
-        {comparison && <section className="rounded-xl bg-surface border border-border p-4 space-y-3 text-sm">
-          <h2 className="font-semibold">Direction accuracy · same forecasts</h2>
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-            {[["New ensemble", stats.accuracy], ["Previous LSTM", comparison.previous],
-              ["Always up", comparison.up], ["Always down", comparison.down],
-              ["Follow last candle", comparison.momentum], ["Reverse last candle", comparison.reversal]
-            ].map(([label,value]) => <div key={label} className="flex justify-between gap-2 border-b border-border pb-2">
-              <span className="text-secondary">{label}</span><strong>{percent(value as number)}</strong>
-            </div>)}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          <div className="rounded-xl bg-surface border border-border p-4">
+            <p className="text-secondary text-sm">{backtest ? "Direction accuracy · all scores" : "Direction accuracy"}</p>
+            <p className="font-numbers text-2xl font-semibold mt-2">{percent(stats.accuracy)}</p>
+            {backtest && <p className="text-sm text-secondary mt-1">{stats.scored.toLocaleString()} scored forecasts</p>}
           </div>
-          <p>Previous mean absolute error {percent(comparison.previousError)} · New {percent(stats.mape)}</p>
-          <p className="text-secondary">Below {percent((data.threshold ?? 0.55)*100)} model confidence the signal is HOLD.
-            All rows count above, including HOLD. The {comparison.active.toLocaleString()} directional signals
-            ({percent(comparison.coverage)} of forecasts) scored {percent(comparison.selected)} accuracy.
-            Scores are uncalibrated.</p>
-        </section>}
-        {backtest && data.thresholds && stats.scored > 0 &&
-          <ThresholdPanel levels={data.thresholds} total={stats.scored} day={day} />}
+          {backtest && subset && <div className="rounded-xl bg-surface border border-border p-4">
+            <p className="text-secondary text-sm">Direction accuracy · score ≥ {subset.minimum}%</p>
+            <p className="font-numbers text-2xl font-semibold mt-2">
+              {subset.count ? percent(100 * subset.hits / subset.count) : "—"}
+            </p>
+            <p className="text-sm mt-1">{subset.count
+              ? subset.hits + " of " + subset.count + " correct · " + subset.sessions + (subset.sessions === 1 ? " day" : " days")
+              : "No matching forecasts"}</p>
+            {!!subset.count && <p className="text-xs mt-1 text-secondary">
+              Cutoff chosen after reviewing results.{!day && !subset.recentCount && " No matches in the final 10 sessions."}
+            </p>}
+          </div>}
+          <div className="rounded-xl bg-surface border border-border p-4">
+            <p className="text-secondary text-sm">Mean absolute % error</p>
+            <p className="font-numbers text-2xl font-semibold mt-2">{percent(stats.mape)}</p>
+          </div>
+          {!backtest && <div className="rounded-xl bg-surface border border-border p-4">
+            <p className="text-secondary text-sm">Scored</p>
+            <p className="font-numbers text-2xl font-semibold mt-2">{stats.scored.toLocaleString()}</p>
+          </div>}
+          <div className="rounded-xl bg-surface border border-border p-4">
+            <p className="text-secondary text-sm">{backtest ? "Trading days" : "Awaiting price"}</p>
+            <p className="font-numbers text-2xl font-semibold mt-2">{backtest ? (day ? 1 : data.days?.length) : stats.total - stats.scored}</p>
+          </div>
+        </div>
         <section className="rounded-xl bg-surface border border-border overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-right text-sm whitespace-nowrap">
@@ -266,7 +226,7 @@ function Results({backtest}: {backtest: boolean}) {
         <p className="text-sm text-secondary leading-relaxed">
           Horizons start at the bar close. Direction compares each predicted and actual move with the starting price.
           Error measures the absolute price difference as a percentage of the actual price.
-          {backtest ? "Metrics use all matching simulations across pages. Direction uses unrounded prices." :
+          {backtest ? "The table includes all scores. The 71% cutoff applies only to the subset card. Direction uses unrounded prices." :
             "HOLD indicates a model score below 55%. All scored forecasts in the selected month count. Closing prices are checked at the next session if still pending."}
         </p>
       </>}
