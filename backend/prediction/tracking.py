@@ -11,6 +11,10 @@ from zoneinfo import ZoneInfo
 
 import holidays
 import yfinance as yf
+import pandas as pd
+import requests
+from urllib.parse import quote
+from data_ingestion.upstox_fetcher import UPSTOX_ISIN_MAP
 from prediction.universe import stocks
 from dotenv import load_dotenv
 
@@ -66,14 +70,52 @@ def initialize():
         """)
 
 
+def broker_bars(symbol, origin, history=False):
+    key = UPSTOX_ISIN_MAP[symbol.replace(".BO", ".NS")]
+    if symbol.endswith(".BO"):
+        key = key.replace("NSE_EQ|", "BSE_EQ|")
+    path = quote(key, safe="") + "/minutes/5"
+    if history:
+        day = origin.date()
+        path += f"/{day}/{day - timedelta(days=9)}"
+    else:
+        path = "intraday/" + path
+    response = requests.get("https://api.upstox.com/v3/historical-candle/" + path, timeout=6)
+    response.raise_for_status()
+    rows = response.json()["data"]["candles"]
+    bars = pd.DataFrame([r[:6] for r in rows],
+                        columns=["Date", "Open", "High", "Low", "Close", "Volume"])
+    bars["Date"] = pd.to_datetime(bars.Date, utc=True).dt.tz_convert(IST)
+    return bars.set_index("Date")
+
+
 def load_bars(symbol, origin):
-    # Yahoo labels bars by start time. Never use the open candle or CSV fallback.
-    bars = yf.Ticker(symbol).history(period="5d", interval="5m", auto_adjust=False,
-                                     actions=False, timeout=10)
-    if bars.empty:
+    # Both feeds label bars by start time. Exclude open candles and post-close bars.
+    frames = []
+    try:
+        daily = yf.Ticker(symbol).history(period="5d", interval="5m", auto_adjust=False,
+                                          actions=False, timeout=6)
+        if not daily.empty:
+            daily.index = daily.index.tz_convert(IST)
+            frames.append(daily[["Open", "High", "Low", "Close", "Volume"]])
+    except Exception:
+        logger.warning("Yahoo unavailable for %s", symbol)
+    if not frames or (is_open(origin) and origin - BAR not in frames[0].index):
+        for history in ([True, False] if not frames else [False]):
+            try:
+                extra = broker_bars(symbol, origin, history)
+                if not extra.empty:
+                    frames.append(extra)
+            except Exception:
+                logger.warning("Upstox unavailable for %s", symbol)
+    if not frames:
         raise ValueError("No market data")
-    bars.index = bars.index.tz_convert(IST)
-    bars = bars.loc[bars.index <= origin - BAR].sort_index()
+    bars = pd.concat(frames).dropna().sort_index(kind="stable")
+    bars = bars.loc[~bars.index.duplicated(keep="last")]
+    bars = bars.between_time("09:15", "15:25")
+    bars = bars.loc[(bars.index <= origin - BAR) & (bars.index.minute % 5 == 0)]
+    if bars.empty:
+        raise ValueError("No completed candles")
     return bars.rename_axis("Date").reset_index()
 
 
@@ -140,7 +182,10 @@ def tick(predict, stop, retry=False):
             process(symbol, origin, predict)
             warnings.pop(symbol, None)
         except Exception as exc:
-            warnings[symbol] = str(exc) if isinstance(exc, ValueError) else "Update failed"
+            reason = str(exc)
+            allowed = {"No market data", "No completed candles", "Latest completed candle unavailable",
+                       "Forecast arrived too late", "Invalid prediction"}
+            warnings[symbol] = reason if reason in allowed else "Forecast failed. Check the worker log."
             logger.exception("Tracking failed for %s", symbol)
 
 
@@ -158,6 +203,8 @@ def run(stop, predict, publish=None, end=None):
         elapsed = at.minute % 5 * 60 + at.second
         retry = bool(warnings) and is_open(at) and elapsed < 55
         delay = 25 if retry else 305 - elapsed
+        if end is not None:
+            delay = min(delay, max(0, (end - at).total_seconds()))
         if stop.wait(delay):
             break
 

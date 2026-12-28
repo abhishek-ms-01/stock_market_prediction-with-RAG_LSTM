@@ -93,3 +93,27 @@ class TrackingTest(unittest.TestCase):
             after = self.cycle(at, {at: 102})
             self.assertEqual(after['stats']['scored'], 1)
             self.assertEqual(after['stats']['total'], 8)
+
+    def test_late_worker_picks_remaining_session(self):
+        import cloud
+        self.assertEqual(cloud.window(self.at.replace(hour=14, minute=59))[1].time(),
+                         t.time(15, 30))
+        self.assertEqual(cloud.window(self.at.replace(hour=8))[0].time(), t.time(9, 15))
+        self.assertIsNone(cloud.window(self.at.replace(day=25)))
+        self.assertIsNone(cloud.window(self.at.replace(hour=16)))
+
+    def test_fallback_never_uses_open_or_postmarket_bar(self):
+        idx = [self.at-t.BAR*2, self.at-t.BAR, self.at,
+               (self.at-timedelta(days=1)).replace(hour=15,minute=30)]
+        bars = pd.DataFrame(dict(Open=1,High=3,Low=1,Close=[1,2,3,3],Volume=1),index=idx)
+        with patch.object(t.yf, "Ticker") as provider, patch.object(t, "broker_bars",return_value=bars):
+            provider.return_value.history.return_value = bars.iloc[:1]
+            result = t.load_bars("TCS.BO",self.at)
+            self.assertEqual(list(result.Close),[1,2])
+
+    def test_waiting_checkpoint_is_not_a_prediction(self):
+        import cloud,json
+        with patch.object(cloud, "STORE", t.DB.parent):
+            cloud.snapshot("waiting")
+            meta = json.loads((t.DB.parent/"index.json").read_text())
+            self.assertEqual((meta["today"],meta["months"],meta["state"]),(0,[],"waiting"))

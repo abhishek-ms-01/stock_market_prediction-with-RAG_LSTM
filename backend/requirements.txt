@@ -13,3 +13,4 @@ pydantic
 python-dotenv
 holidays>=0.111
 pytz
+requests
