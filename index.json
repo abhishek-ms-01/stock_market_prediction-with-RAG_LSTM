@@ -1,12 +1,16 @@
 {
-  "updated": null,
+  "updated": "2026-12-28T05:59:40.381288+05:30",
+  "state": "checked",
+  "today": 0,
+  "latest": null,
+  "run_id": "52195131937",
   "watchlist": [
-    "ADANIENT.BO",
-    "BAJFINANCE.NS",
-    "BHEL.BO",
-    "BRITANNIA.NS",
-    "HDFCBANK.NS",
-    "VEDL.BO"
+    "ADANIPORTS.NS",
+    "HCLTECH.BO",
+    "M&M.BO",
+    "SBILIFE.NS",
+    "SHRIRAMFIN.BO",
+    "TATACONSUM.NS"
   ],
   "horizons": [
     5,
