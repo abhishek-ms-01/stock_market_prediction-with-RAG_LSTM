@@ -1,8 +1,8 @@
 {
-  "updated": "2026-12-29T09:15:06.805144+05:30",
+  "updated": "2026-12-29T09:20:09.186017+05:30",
   "state": "running",
-  "today": 0,
-  "latest": null,
+  "today": 24,
+  "latest": "2026-12-29T09:20:00+05:30",
   "run_id": "52434532198",
   "watchlist": [
     "BAJFINANCE.BO",
