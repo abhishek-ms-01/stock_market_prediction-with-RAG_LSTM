@@ -1,16 +1,16 @@
 {
-  "updated": "2026-12-28T15:30:00.000806+05:30",
-  "state": "closed",
-  "today": 1668,
-  "latest": "2026-12-28T15:25:00+05:30",
-  "run_id": "52198448992",
+  "updated": "2026-12-29T08:08:35.372515+05:30",
+  "state": "waiting",
+  "today": 0,
+  "latest": null,
+  "run_id": "52434532198",
   "watchlist": [
-    "ADANIPORTS.NS",
-    "HCLTECH.BO",
-    "M&M.BO",
-    "SBILIFE.NS",
-    "SHRIRAMFIN.BO",
-    "TATACONSUM.NS"
+    "BAJFINANCE.BO",
+    "INFY.NS",
+    "LT.BO",
+    "NTPC.BO",
+    "ONGC.NS",
+    "SHRIRAMFIN.NS"
   ],
   "horizons": [
     5,
