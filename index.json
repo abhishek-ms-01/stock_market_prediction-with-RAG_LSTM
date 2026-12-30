@@ -1,8 +1,8 @@
 {
-  "updated": "2026-12-30T15:17:34.157131+05:30",
+  "updated": "2026-12-30T15:20:09.514543+05:30",
   "state": "running",
-  "today": 0,
-  "latest": null,
+  "today": 6,
+  "latest": "2026-12-30T15:20:00+05:30",
   "run_id": "52724186131",
   "watchlist": [
     "ADANIENT.NS",
