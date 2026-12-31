@@ -1,16 +1,16 @@
 {
-  "updated": "2026-12-30T15:30:00.001025+05:30",
-  "state": "closed",
-  "today": 12,
-  "latest": "2026-12-30T15:25:00+05:30",
-  "run_id": "52724186131",
+  "updated": "2026-12-31T15:17:39.275324+05:30",
+  "state": "running",
+  "today": 0,
+  "latest": null,
+  "run_id": "52942271688",
   "watchlist": [
-    "ADANIENT.NS",
-    "APOLLOHOSP.NS",
-    "HAL.BO",
-    "M&M.BO",
-    "TATACONSUM.NS",
-    "TITAN.BO"
+    "BAJAJ-AUTO.BO",
+    "CIPLA.NS",
+    "HCLTECH.NS",
+    "ICICIBANK.NS",
+    "JSWSTEEL.BO",
+    "ULTRACEMCO.BO"
   ],
   "horizons": [
     5,
